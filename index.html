@@ -1,0 +1,1911 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>ระบบบัญชีวัด</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Thai:wght@500;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --navy:#1e3a8a;
+    --navy-deep:#132a63;
+    --gold:#d4af37;
+    --gold-soft:#f3e6b8;
+    --cream:#faf7ef;
+    --ink:#1c2333;
+    --gray:#6b7280;
+    --line:#e5e0cf;
+    --red:#b3413a;
+    --green:#2f6b4f;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--cream);
+    color:var(--ink);
+    font-family:'Noto Sans Thai',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{max-width:1180px;margin:0 auto;padding:0 20px 60px;}
+
+  /* header */
+  header.top{
+    background:linear-gradient(135deg,var(--navy) 0%,var(--navy-deep) 60%, #0d1c47 100%);
+    background-size:180% 180%;
+    animation:gradientShift 12s ease infinite;
+    position:relative;
+    overflow:hidden;
+    color:#fff;
+    padding:28px 20px 0;
+    border-radius:0 0 24px 24px;
+    margin-bottom:24px;
+    box-shadow:0 18px 40px -14px rgba(19,42,99,.55);
+  }
+  header.top::before{
+    content:"";
+    position:absolute;
+    top:-60%;right:-10%;
+    width:420px;height:420px;
+    background:radial-gradient(circle, rgba(212,175,55,.35) 0%, transparent 70%);
+    pointer-events:none;
+  }
+  @keyframes gradientShift{
+    0%,100%{background-position:0% 50%;}
+    50%{background-position:100% 50%;}
+  }
+  .top-inner{max-width:1180px;margin:0 auto;}
+  .brand{display:flex;align-items:center;gap:14px;}
+  .brand svg{flex:none;}
+  .brand h1{
+    font-family:'Noto Serif Thai',serif;
+    font-weight:700;
+    font-size:26px;
+    margin:0;
+    letter-spacing:.3px;
+  }
+  .brand p{margin:2px 0 0;color:var(--gold-soft);font-size:13px;letter-spacing:.5px;}
+  nav.tabs{
+    display:flex;
+    gap:4px;
+    margin-top:22px;
+    border-bottom:1px solid rgba(255,255,255,.15);
+    overflow-x:auto;
+  }
+  nav.tabs button{
+    background:none;border:none;cursor:pointer;
+    color:rgba(255,255,255,.65);
+    font-family:'Noto Sans Thai',sans-serif;
+    font-size:15px;font-weight:600;
+    padding:12px 18px 14px;
+    border-bottom:3px solid transparent;
+    white-space:nowrap;
+    transition:.15s;
+  }
+  nav.tabs button:hover{color:#fff;}
+  nav.tabs button.active{color:#fff;border-bottom-color:var(--gold);}
+
+  .divider{
+    height:6px;
+    background:repeating-linear-gradient(90deg,var(--gold) 0 10px, transparent 10px 20px);
+    opacity:.55;
+    border-radius:4px;
+    margin:0 0 26px;
+  }
+
+  h2.section-title{
+    font-family:'Noto Serif Thai',serif;
+    font-size:20px;
+    color:var(--navy-deep);
+    margin:0 0 16px;
+    display:flex;align-items:center;gap:10px;
+  }
+  h2.section-title::before{
+    content:"";
+    width:8px;height:8px;
+    background:var(--gold);
+    border-radius:2px;
+    transform:rotate(45deg);
+  }
+
+  /* cards */
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:28px;}
+  .card{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:18px 20px;
+    position:relative;
+    overflow:hidden;
+    transition:transform .25s ease, box-shadow .25s ease;
+    box-shadow:0 1px 2px rgba(30,58,138,.04);
+  }
+  .card::before{
+    content:"";position:absolute;top:0;left:0;right:0;height:3px;
+    background:linear-gradient(90deg,var(--navy),var(--gold));
+    opacity:0;transition:opacity .25s ease;
+  }
+  .card:hover{
+    transform:translateY(-4px);
+    box-shadow:0 16px 30px -12px rgba(30,58,138,.28);
+    border-color:var(--gold);
+  }
+  .card:hover::before{opacity:1;}
+  .card::after{
+    content:"";position:absolute;top:0;right:0;width:60px;height:60px;
+    background:radial-gradient(circle at top right, var(--gold-soft), transparent 70%);
+  }
+  .card .label{font-size:13px;color:var(--gray);margin-bottom:6px;}
+  .card .value{font-family:'Noto Serif Thai',serif;font-size:26px;font-weight:700;color:var(--navy-deep);}
+  .card.income .value{color:var(--green);}
+  .card.expense .value{color:var(--red);}
+  .card .sub{font-size:12px;color:var(--gray);margin-top:4px;}
+
+  .grid-2{display:grid;grid-template-columns:1.4fr 1fr;gap:20px;align-items:start;}
+  .panel{
+    background:#fff;
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px 22px;
+    margin-bottom:20px;
+  }
+
+  /* chart */
+  .bars{display:flex;align-items:flex-end;gap:14px;height:200px;margin-top:10px;padding:0 4px;}
+  .bar-group{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;}
+  .bar-pair{display:flex;align-items:flex-end;gap:3px;height:150px;}
+  .bar{width:16px;border-radius:4px 4px 0 0;transition:height .4s;}
+  .bar.in{background:var(--navy);}
+  .bar.out{background:var(--gold);}
+  .bar-label{font-size:11px;color:var(--gray);}
+
+  table{width:100%;border-collapse:collapse;font-size:14px;}
+  th{
+    text-align:left;font-size:12px;color:var(--gray);
+    border-bottom:1px solid var(--line);padding:8px 8px;font-weight:600;
+  }
+  td{padding:9px 8px;border-bottom:1px solid #f1eee0;}
+  tr:last-child td{border-bottom:none;}
+  .tag{
+    display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px;font-weight:600;
+  }
+  .tag.in{background:#e7f1ea;color:var(--green);}
+  .tag.out{background:#f7ecd9;color:#8a6a1c;}
+  .amt.in{color:var(--green);font-weight:600;}
+  .amt.out{color:var(--red);font-weight:600;}
+
+  /* form */
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;}
+  .field.full{grid-column:1/-1;}
+  label{font-size:13px;font-weight:600;color:var(--navy-deep);}
+  input,select,textarea{
+    font-family:'Noto Sans Thai',sans-serif;
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:10px 12px;
+    font-size:14px;
+    background:var(--cream);
+    color:var(--ink);
+  }
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:1px;}
+
+  .type-toggle{display:flex;gap:10px;margin-bottom:18px;}
+  .type-toggle button{
+    flex:1;padding:14px;border-radius:10px;border:2px solid var(--line);
+    background:#fff;cursor:pointer;font-family:'Noto Sans Thai',sans-serif;
+    font-weight:700;font-size:15px;color:var(--gray);transition:.15s;
+  }
+  .type-toggle button.sel-in{border-color:var(--navy);background:#eef2fb;color:var(--navy);}
+  .type-toggle button.sel-out{border-color:var(--gold);background:#fbf5e2;color:#8a6a1c;}
+
+  .photo-drop{
+    border:1.5px dashed var(--line);border-radius:10px;
+    padding:18px;text-align:center;color:var(--gray);font-size:13px;
+    background:var(--cream);cursor:pointer;
+  }
+  .photo-drop img{max-height:110px;border-radius:8px;margin-top:10px;}
+
+  .btn-primary{
+    background:var(--navy);color:#fff;border:none;border-radius:10px;
+    padding:13px 22px;font-size:15px;font-weight:700;cursor:pointer;
+    font-family:'Noto Sans Thai',sans-serif;
+    width:100%;margin-top:6px;
+    position:relative;overflow:hidden;
+    transition:transform .18s ease, box-shadow .18s ease, background .18s ease;
+    box-shadow:0 6px 16px -6px rgba(30,58,138,.5);
+  }
+  .btn-primary:hover{
+    background:var(--navy-deep);
+    transform:translateY(-2px);
+    box-shadow:0 12px 24px -8px rgba(30,58,138,.6);
+  }
+  .btn-primary:active{transform:translateY(0);}
+  .quick-user-btn{transition:transform .18s ease, box-shadow .18s ease;}
+  .quick-user-btn:hover{transform:translateY(-2px);box-shadow:0 8px 18px -8px rgba(30,58,138,.25);}
+
+  .coa-tables{display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+  .coa-tables .panel table td:first-child{color:var(--navy);font-weight:700;width:70px;}
+  .add-row{display:flex;gap:8px;margin-top:12px;}
+  .add-row input{flex:1;}
+  .add-row button{
+    background:#f7c59c;color:#7a3f10;border:none;border-radius:8px;
+    padding:0 16px;font-weight:700;cursor:pointer;
+    transition:background .15s ease, transform .15s ease;
+  }
+  .add-row button:hover{background:#f4b47f;transform:translateY(-1px);}
+
+  .empty{color:var(--gray);font-size:13px;text-align:center;padding:30px 0;}
+  .note{font-size:12px;color:var(--gray);margin-top:14px;line-height:1.6;}
+
+  /* login */
+  #loginScreen{
+    position:fixed;inset:0;z-index:50;
+    background:linear-gradient(135deg,var(--navy) 0%,var(--navy-deep) 55%,#0d1c47 100%);
+    background-size:200% 200%;
+    animation:gradientShift 14s ease infinite;
+    display:flex;align-items:center;justify-content:center;
+    padding:20px;
+    position:fixed;
+  }
+  #loginScreen::before{
+    content:"";position:absolute;top:10%;left:50%;transform:translateX(-50%);
+    width:520px;height:520px;border-radius:50%;
+    background:radial-gradient(circle, rgba(212,175,55,.25) 0%, transparent 70%);
+    pointer-events:none;
+  }
+  .login-card{
+    background:rgba(255,255,255,.92);
+    backdrop-filter:blur(6px);
+    border:1px solid rgba(212,175,55,.35);
+    border-radius:18px;padding:30px 30px 26px;width:100%;max-width:380px;
+    box-shadow:0 30px 60px -10px rgba(0,0,0,.45);
+    position:relative;z-index:1;
+    animation:cardRise .5s ease;
+  }
+  @keyframes cardRise{
+    from{opacity:0;transform:translateY(14px);}
+    to{opacity:1;transform:translateY(0);}
+  }
+  .login-card h2{
+    font-family:'Noto Serif Thai',serif;color:var(--navy-deep);margin:8px 0 2px;font-size:22px;text-align:center;
+  }
+  .login-card p.sub{text-align:center;color:var(--gray);font-size:13px;margin:0 0 18px;}
+  .login-logo{display:flex;justify-content:center;margin-bottom:2px;}
+  .login-divider{
+    height:4px;width:64px;margin:0 auto 20px;
+    background:repeating-linear-gradient(90deg,var(--gold) 0 8px, transparent 8px 16px);
+    opacity:.6;border-radius:4px;
+  }
+  .login-card .field{margin-bottom:12px;}
+  .login-card .field label{font-size:12.5px;}
+  .login-card input{padding:9px 12px;font-size:14px;}
+  .login-card .btn-primary{margin-top:4px;padding:11px 22px;}
+
+  .input-icon-wrap{position:relative;display:flex;align-items:center;}
+  .input-icon-wrap .input-icon{
+    position:absolute;left:12px;color:var(--gray);pointer-events:none;
+  }
+  .input-icon-wrap input{padding-left:36px;width:100%;}
+  .login-err{background:#fbe9e7;color:var(--red);font-size:13px;padding:9px 12px;border-radius:8px;margin-bottom:14px;display:none;}
+  .quick-users{display:flex;flex-direction:column;gap:7px;margin-top:16px;border-top:1px solid var(--line);padding-top:14px;}
+  .quick-users p{font-size:12px;color:var(--gray);margin:0 0 2px;}
+  .quick-user-btn{
+    display:flex;justify-content:space-between;align-items:center;
+    border:1px solid var(--line);background:var(--cream);border-radius:8px;
+    padding:8px 12px;cursor:pointer;font-size:13px;font-family:'Noto Sans Thai',sans-serif;
+    color:var(--ink);
+  }
+  .quick-user-btn:hover{border-color:var(--gold);}
+  .quick-user-btn b{color:var(--navy-deep);}
+
+  .user-chip{
+    display:flex;align-items:center;gap:10px;
+    color:#fff;font-size:13px;
+  }
+  .user-chip .avatar{
+    width:32px;height:32px;border-radius:50%;
+    background:var(--gold);color:var(--navy-deep);
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;
+  }
+  .user-chip .role-badge{
+    display:block;font-size:11px;color:var(--gold-soft);margin-top:1px;
+  }
+  .header-top-row{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;}
+  .logout-btn{
+    background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);
+    color:#fff;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer;
+    font-family:'Noto Sans Thai',sans-serif;white-space:nowrap;
+  }
+  .logout-btn:hover{background:rgba(255,255,255,.22);}
+
+  .role-pill{
+    display:inline-block;padding:2px 10px;border-radius:20px;font-size:11px;font-weight:700;
+  }
+  .role-pill.admin{background:#fbe9e7;color:var(--red);}
+  .role-pill.accountant{background:#e7f1ea;color:var(--green);}
+  .role-pill.management{background:#f3e6b8;color:#8a6a1c;}
+
+  .row-actions{display:flex;gap:8px;}
+  .icon-btn{
+    border:1px solid var(--line);background:#fff;border-radius:6px;
+    padding:5px 9px;font-size:12px;cursor:pointer;color:var(--navy);
+  }
+  .icon-btn.danger{color:var(--red);}
+  .icon-btn:hover{border-color:var(--gold);}
+
+  .modal-overlay{
+    position:fixed;inset:0;background:rgba(20,25,45,.5);
+    display:flex;align-items:center;justify-content:center;z-index:60;padding:20px;
+  }
+  .modal-card{
+    background:#fff;border-radius:14px;padding:24px 26px;width:100%;max-width:420px;
+    max-height:88vh;overflow:auto;
+  }
+  .modal-card h3{font-family:'Noto Serif Thai',serif;color:var(--navy-deep);margin:0 0 16px;font-size:18px;}
+  .modal-actions{display:flex;gap:10px;margin-top:18px;}
+  .btn-secondary{
+    flex:1;background:#fff;border:1px solid var(--line);border-radius:10px;
+    padding:11px;font-weight:700;cursor:pointer;color:var(--gray);font-family:'Noto Sans Thai',sans-serif;
+  }
+  .btn-primary.small{width:auto;padding:9px 16px;margin-top:0;}
+
+  @media (max-width:800px){
+    .cards{grid-template-columns:repeat(2,1fr);}
+    .grid-2{grid-template-columns:1fr;}
+    .form-grid{grid-template-columns:1fr;}
+    .coa-tables{grid-template-columns:1fr;}
+  }
+
+  @media print{
+    header.top, .icon-btn, #loginScreen, .note{display:none !important;}
+    body{background:#fff;}
+    .panel{border:1px solid #ccc;box-shadow:none;}
+  }
+
+  .signature-block{margin-top:20px;}
+  .sig-row{display:grid;grid-template-columns:1fr 1fr;gap:40px;padding:20px 10px 6px;}
+  .sig-col{text-align:center;}
+  .sig-line{
+    border-bottom:1px dashed var(--gray);
+    height:44px;margin:0 20px 8px;
+  }
+  .sig-label{font-weight:700;color:var(--navy-deep);font-size:14px;}
+  .sig-sub{font-size:12px;color:var(--gray);margin-top:4px;}
+</style>
+</head>
+<body>
+
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">
+      <svg width="46" height="58" viewBox="0 0 120 124" fill="none">
+        <path d="M60 2 L63.5 14 L60 11.5 L56.5 14 Z" fill="#d4af37"/>
+        <rect x="58.5" y="14" width="3" height="12" rx="1" fill="#d4af37"/>
+        <ellipse cx="60" cy="30" rx="7" ry="2.6" fill="#d4af37"/>
+        <ellipse cx="60" cy="36" rx="9.5" ry="3" fill="#d4af37"/>
+        <ellipse cx="60" cy="42.5" rx="12.5" ry="3.4" fill="#d4af37"/>
+        <ellipse cx="60" cy="49.5" rx="15.5" ry="3.8" fill="#d4af37"/>
+        <path d="M32 62 C32 47 44 36 60 36 C76 36 88 47 88 62 Z" fill="#1e3a8a"/>
+        <rect x="26" y="62" width="68" height="11" rx="1.5" fill="#1e3a8a"/>
+        <rect x="18" y="73" width="84" height="11" rx="1.5" fill="#d4af37"/>
+        <rect x="10" y="84" width="100" height="12" rx="1.5" fill="#1e3a8a"/>
+        <rect x="4" y="96" width="112" height="13" rx="1.5" fill="#d4af37"/>
+        <path d="M-2 109 Q10 100 22 109 Q34 100 46 109 Q58 100 70 109 Q82 100 94 109 Q106 100 118 109 L118 118 L-2 118 Z" fill="#1e3a8a"/>
+        <rect x="-2" y="120" width="124" height="4" rx="2" fill="#d4af37"/>
+      </svg>
+    </div>
+    <h2>ระบบบัญชีวัด</h2>
+    <p class="sub">เข้าสู่ระบบเพื่อดำเนินการต่อ</p>
+    <div class="login-divider"></div>
+    <div class="login-err" id="loginErr">ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง</div>
+    <form id="loginForm" onsubmit="doLogin(event)">
+      <div class="field">
+        <label>อีเมล</label>
+        <div class="input-icon-wrap">
+          <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <input type="email" id="loginUser" required autocomplete="username">
+        </div>
+      </div>
+      <div class="field">
+        <label>รหัสผ่าน</label>
+        <div class="input-icon-wrap">
+          <svg class="input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="10" rx="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <input type="password" id="loginPass" required autocomplete="current-password">
+        </div>
+      </div>
+      <button type="submit" class="btn-primary">เข้าสู่ระบบ</button>
+    </form>
+    <p class="note" style="text-align:center;margin-top:16px;">ยังไม่มีบัญชีผู้ใช้งาน? ติดต่อผู้ดูแลระบบให้สร้างให้ผ่าน Supabase Dashboard</p>
+  </div>
+</div>
+
+<div class="app" id="appRoot" style="display:none;">
+
+  <header class="top">
+    <div class="top-inner">
+      <div class="header-top-row">
+        <div class="brand">
+          <svg width="34" height="35" viewBox="0 0 120 124" fill="none">
+            <path d="M60 2 L63.5 14 L60 11.5 L56.5 14 Z" fill="#d4af37"/>
+            <rect x="58.5" y="14" width="3" height="12" rx="1" fill="#d4af37"/>
+            <ellipse cx="60" cy="30" rx="7" ry="2.6" fill="#d4af37"/>
+            <ellipse cx="60" cy="36" rx="9.5" ry="3" fill="#d4af37"/>
+            <ellipse cx="60" cy="42.5" rx="12.5" ry="3.4" fill="#d4af37"/>
+            <ellipse cx="60" cy="49.5" rx="15.5" ry="3.8" fill="#d4af37"/>
+            <path d="M32 62 C32 47 44 36 60 36 C76 36 88 47 88 62 Z" fill="#d4af37"/>
+            <rect x="26" y="62" width="68" height="11" rx="1.5" fill="#d4af37"/>
+            <rect x="18" y="73" width="84" height="11" rx="1.5" fill="#f3e6b8"/>
+            <rect x="10" y="84" width="100" height="12" rx="1.5" fill="#d4af37"/>
+            <rect x="4" y="96" width="112" height="13" rx="1.5" fill="#f3e6b8"/>
+          </svg>
+          <div>
+            <h1>ระบบบัญชีวัด</h1>
+            <p>สมุดเงินสดรับ–จ่ายประจำวัน</p>
+          </div>
+        </div>
+        <div class="user-chip" id="userChip"></div>
+      </div>
+      <nav class="tabs" id="navTabs"></nav>
+    </div>
+  </header>
+
+  <div class="divider"></div>
+
+  <!-- DASHBOARD -->
+  <section id="tab-dashboard">
+    <h2 class="section-title">ภาพรวมการเงิน</h2>
+    <div class="cards">
+      <div class="card"><div class="label">เงินสดคงเหลือ</div><div class="value" id="cardBalance">–</div><div class="sub">ยอดล่าสุด</div></div>
+      <div class="card income"><div class="label">รายรับเดือนนี้</div><div class="value" id="cardIncome">–</div><div class="sub" id="cardIncomeSub"></div></div>
+      <div class="card expense"><div class="label">รายจ่ายเดือนนี้</div><div class="value" id="cardExpense">–</div><div class="sub" id="cardExpenseSub"></div></div>
+      <div class="card"><div class="label">รายรับสูงกว่ารายจ่าย</div><div class="value" id="cardNet">–</div><div class="sub">สะสมทั้งหมด</div></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h2 class="section-title">สรุปรายเดือน</h2>
+        <div class="bars" id="chartBars"></div>
+        <div style="display:flex;gap:16px;margin-top:14px;font-size:12px;color:var(--gray);">
+          <span><span style="display:inline-block;width:10px;height:10px;background:var(--navy);border-radius:2px;margin-right:5px;"></span>รับ</span>
+          <span><span style="display:inline-block;width:10px;height:10px;background:var(--gold);border-radius:2px;margin-right:5px;"></span>จ่าย</span>
+        </div>
+      </div>
+      <div class="panel">
+        <h2 class="section-title">รายการล่าสุด</h2>
+        <table id="recentTable"><tbody></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ENTRY -->
+  <section id="tab-entry" style="display:none;">
+    <h2 class="section-title">บันทึกรายการรับ–จ่าย</h2>
+
+    <!-- Mode Toggle -->
+    <div style="display:flex;gap:10px;margin-bottom:16px;">
+      <button id="modeSingle" class="btn-primary small" onclick="setEntryMode('single')" style="background:var(--navy);">✎ บันทึกรายการเดียว</button>
+      <button id="modeBatch" class="btn-primary small" onclick="setEntryMode('batch')" style="background:#fff;color:var(--navy);border:2px solid var(--navy);box-shadow:none;">⊞ บันทึกหลายรายการ (Batch)</button>
+    </div>
+
+    <!-- SINGLE MODE -->
+    <div id="entryModeSingle">
+      <div class="grid-2">
+        <div class="panel">
+          <div class="type-toggle">
+            <button id="btnTypeIn" class="sel-in" onclick="setEntryType('income')">＋ รายรับ</button>
+            <button id="btnTypeOut" onclick="setEntryType('expense')">－ รายจ่าย</button>
+          </div>
+          <form id="entryForm" onsubmit="submitEntry(event)">
+            <div class="form-grid">
+              <div class="field"><label>วันที่</label><input type="date" id="fDate" required></div>
+              <div class="field"><label>เลขที่เอกสาร</label><input type="text" id="fDoc" placeholder="เช่น ยร 1"></div>
+              <div class="field full"><label>บัญชี (ผังบัญชี)</label><select id="fAccount" required></select></div>
+              <div class="field"><label>จำนวนเงิน (บาท)</label><input type="number" id="fAmount" min="0" step="0.01" required></div>
+              <div class="field full"><label>หมายเหตุ</label><textarea id="fNote" rows="2" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"></textarea></div>
+              <div class="field full">
+                <label>แนบรูปสลิป / ใบเสร็จ (บันทึกจริงขึ้น Cloud)</label>
+                <div class="photo-drop" onclick="document.getElementById('fPhoto').click()">
+                  <input type="file" id="fPhoto" accept="image/*,application/pdf" style="display:none" onchange="previewPhoto(event)">
+                  <div id="photoText">📎 แตะเพื่อเลือกไฟล์รูป หรือ PDF</div>
+                  <img id="photoPreview" style="display:none;max-height:120px;border-radius:8px;margin-top:8px;">
+                </div>
+              </div>
+            </div>
+            <button type="submit" class="btn-primary">บันทึกรายการ</button>
+          </form>
+          <p class="note">* รูปสลิปจะถูกอัปโหลดและเก็บถาวรใน Supabase Storage</p>
+        </div>
+        <div class="panel">
+          <h2 class="section-title">ตัวอย่างรหัสบัญชีที่ใช้บ่อย</h2>
+          <table><tbody id="quickCoaList"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- BATCH MODE -->
+    <div id="entryModeBatch" style="display:none;">
+      <div class="panel">
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;flex-wrap:wrap;">
+          <div class="field" style="margin:0;min-width:160px;">
+            <label>วันที่ (ใช้กับทุกแถว)</label>
+            <input type="date" id="batchDate">
+          </div>
+          <div class="field" style="margin:0;flex:1;min-width:160px;">
+            <label>ประเภท</label>
+            <div style="display:flex;gap:8px;">
+              <button id="batchBtnIn" class="icon-btn" style="background:var(--navy);color:#fff;border-color:var(--navy);" onclick="setBatchType('income')">＋ รายรับ</button>
+              <button id="batchBtnOut" class="icon-btn" onclick="setBatchType('expense')">－ รายจ่าย</button>
+            </div>
+          </div>
+          <button class="icon-btn" onclick="addBatchRow()" style="white-space:nowrap;">＋ เพิ่มแถว</button>
+          <button class="icon-btn" onclick="clearBatchRows()" style="white-space:nowrap;color:var(--red);">✕ ล้างทั้งหมด</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table id="batchTable" style="min-width:700px;">
+            <thead>
+              <tr>
+                <th style="width:40px;">#</th>
+                <th>บัญชี (ผังบัญชี)</th>
+                <th style="width:130px;">จำนวนเงิน (บาท)</th>
+                <th>เลขที่เอกสาร</th>
+                <th>หมายเหตุ</th>
+                <th style="width:120px;">สลิป</th>
+                <th style="width:40px;"></th>
+              </tr>
+            </thead>
+            <tbody id="batchRows"></tbody>
+          </table>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap;gap:10px;">
+          <span id="batchSummary" style="font-size:13px;color:var(--gray);"></span>
+          <button class="btn-primary small" onclick="submitBatch()" id="batchSubmitBtn">💾 บันทึกทั้งหมด</button>
+        </div>
+        <div id="batchProgress" style="display:none;margin-top:10px;">
+          <div style="background:var(--line);border-radius:8px;height:8px;overflow:hidden;">
+            <div id="batchProgressBar" style="background:var(--navy);height:100%;width:0%;transition:width .3s;"></div>
+          </div>
+          <p id="batchProgressText" style="font-size:12px;color:var(--gray);margin:6px 0 0;"></p>
+        </div>
+      </div>
+      <p class="note" style="margin-top:-10px;">* สามารถแนบสลิปแยกทีละรายการ — กดไอคอนรูปในแต่ละแถว รูปจะถูกอัปโหลดและเก็บถาวรใน Supabase Storage</p>
+    </div>
+  </section>
+
+  <!-- LEDGER -->
+  <section id="tab-ledger" style="display:none;">
+    <h2 class="section-title">รายการรับ–จ่ายทั้งหมด</h2>
+
+    <!-- Search & Filter Bar -->
+    <div class="panel" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+      <div class="field" style="margin:0;flex:1;min-width:200px;">
+        <label>🔍 ค้นหาคีย์เวิร์ด</label>
+        <input type="text" id="searchKeyword" placeholder="ชื่อรายการ, ชื่อผู้บริจาค, เลขที่ใบเสร็จ, หมายเหตุ..." oninput="renderLedger()">
+      </div>
+      <div class="field" style="margin:0;min-width:160px;">
+        <label>ประเภท</label>
+        <select id="filterType" onchange="renderLedger()">
+          <option value="all">รับและจ่าย</option>
+          <option value="income">รายรับ</option>
+          <option value="expense">รายจ่าย</option>
+        </select>
+      </div>
+      <div class="field" style="margin:0;min-width:160px;">
+        <label>รหัสบัญชี</label>
+        <select id="filterAccount" onchange="renderLedger()">
+          <option value="all">ทุกบัญชี</option>
+        </select>
+      </div>
+      <div class="field" style="margin:0;min-width:140px;">
+        <label>วันที่เริ่มต้น</label>
+        <input type="date" id="filterDateFrom" oninput="renderLedger()">
+      </div>
+      <div class="field" style="margin:0;min-width:140px;">
+        <label>วันที่สิ้นสุด</label>
+        <input type="date" id="filterDateTo" oninput="renderLedger()">
+      </div>
+      <button class="icon-btn" onclick="clearLedgerFilters()" style="white-space:nowrap;">✕ ล้างตัวกรอง</button>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <span id="ledgerResultCount" style="font-size:13px;color:var(--gray);"></span>
+        <span id="ledgerResultTotal" style="font-size:13px;font-weight:600;color:var(--navy-deep);"></span>
+      </div>
+      <table>
+        <thead><tr><th>วันที่</th><th>เลขที่เอกสาร</th><th>ประเภท</th><th>รหัส</th><th>รายการ</th><th>หมายเหตุ</th><th style="text-align:right;">จำนวนเงิน</th><th>สลิป</th><th>ผู้บันทึก</th></tr></thead>
+        <tbody id="fullLedgerTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- REPORTS & EXPORT -->
+  <section id="tab-reports" style="display:none;">
+    <h2 class="section-title">รายงาน และส่งออกข้อมูล</h2>
+
+    <div class="panel" style="display:flex;flex-wrap:wrap;align-items:end;gap:14px;">
+      <div class="field" style="margin:0;">
+        <label>ช่วงเวลารายงาน</label>
+        <select id="reportPeriod" onchange="renderReports()">
+          <option value="all">ทั้งหมดตั้งแต่ต้นงวด</option>
+        </select>
+      </div>
+      <div style="flex:1;"></div>
+      <button class="icon-btn" onclick="exportLedgerCSV()">⤓ ส่งออกรายการทั้งหมด (CSV)</button>
+      <button class="icon-btn" onclick="exportStatementCSV()">⤓ ส่งออกงบรายรับ-รายจ่าย (CSV)</button>
+      <button class="icon-btn" style="background:var(--navy);color:#fff;border-color:var(--navy);" onclick="exportOfficialXLSX()">⤓ ส่งออก Excel (.xlsx) ฟอร์แมตราชการ</button>
+      <button class="icon-btn" onclick="exportBackupJSON()">⤓ สำรองข้อมูล (JSON)</button>
+      <button class="icon-btn" onclick="window.print()">🖶 พิมพ์รายงาน</button>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h2 class="section-title" style="font-size:16px;">งบรายรับและรายจ่าย</h2>
+        <table>
+          <thead><tr><th>รหัส</th><th>รายการ</th><th style="text-align:right;">จำนวนเงิน</th></tr></thead>
+          <tbody id="stIncomeBody"></tbody>
+        </table>
+        <table style="margin-top:6px;">
+          <tbody id="stIncomeTotalBody"></tbody>
+        </table>
+        <table style="margin-top:16px;">
+          <thead><tr><th>รหัส</th><th>รายการ</th><th style="text-align:right;">จำนวนเงิน</th></tr></thead>
+          <tbody id="stExpenseBody"></tbody>
+        </table>
+        <table style="margin-top:6px;">
+          <tbody id="stExpenseTotalBody"></tbody>
+        </table>
+      </div>
+
+      <div>
+        <div class="panel">
+          <h2 class="section-title" style="font-size:16px;">รายงานเงินคงเหลือ</h2>
+          <table><tbody id="balanceReportBody"></tbody></table>
+        </div>
+        <div class="panel">
+          <h2 class="section-title" style="font-size:16px;">แบบสรุปยอดคงเหลือ (ตรวจสอบ)</h2>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 16px;">
+            <div>
+              <div class="note" style="margin-top:0;font-weight:700;color:var(--navy-deep);">ด้านรับ</div>
+              <table><tbody id="reconInBody"></tbody></table>
+            </div>
+            <div>
+              <div class="note" style="margin-top:0;font-weight:700;color:var(--navy-deep);">ด้านจ่าย</div>
+              <table><tbody id="reconOutBody"></tbody></table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="note">* รายงานและไฟล์ที่ส่งออกดึงข้อมูลจากฐานข้อมูลจริงตามช่วงเวลาที่เลือกไว้ด้านบน</p>
+
+    <div class="panel signature-block">
+      <div class="sig-row">
+        <div class="sig-col">
+          <div class="sig-line"></div>
+          <div class="sig-label">ผู้จัดทำบัญชี</div>
+          <div class="sig-sub">วันที่ ....... / ....... / .......</div>
+        </div>
+        <div class="sig-col">
+          <div class="sig-line"></div>
+          <div class="sig-label">ผู้ตรวจสอบ</div>
+          <div class="sig-sub">วันที่ ....... / ....... / .......</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHART OF ACCOUNTS -->
+  <section id="tab-coa" style="display:none;">
+    <h2 class="section-title">ผังบัญชีของวัด</h2>
+    <div class="coa-tables">
+      <div class="panel">
+        <h2 class="section-title" style="font-size:16px;">บัญชีแยกประเภทรายรับ (ยร.)</h2>
+        <table><thead><tr><th>รหัส</th><th>ชื่อบัญชี</th><th></th></tr></thead><tbody id="coaIncomeTable"></tbody></table>
+        <div class="add-row"><input id="newIncomeName" placeholder="ชื่อบัญชีรายรับใหม่"><button onclick="addAccount('income')">เพิ่ม</button></div>
+      </div>
+      <div class="panel">
+        <h2 class="section-title" style="font-size:16px;">บัญชีแยกประเภทรายจ่าย (ยจ.)</h2>
+        <table><thead><tr><th>รหัส</th><th>ชื่อบัญชี</th><th></th></tr></thead><tbody id="coaExpenseTable"></tbody></table>
+        <div class="add-row"><input id="newExpenseName" placeholder="ชื่อบัญชีรายจ่ายใหม่"><button onclick="addAccount('expense')">เพิ่ม</button></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2 class="section-title" style="font-size:16px;">บัญชีเงินฝากธนาคาร (ธ.)</h2>
+      <table>
+        <thead><tr><th>รหัส</th><th>ธนาคาร</th><th>เลขที่บัญชี</th><th></th></tr></thead>
+        <tbody id="coaBankTable"></tbody>
+      </table>
+      <div class="add-row">
+        <input id="newBankNameCoa" placeholder="ชื่อธนาคาร เช่น ธนาคารกรุงไทย">
+        <input id="newBankAcctCoa" placeholder="เลขที่บัญชี">
+        <button onclick="addBank('newBankNameCoa','newBankAcctCoa')">＋ เพิ่มสมุดบัญชีธนาคาร</button>
+      </div>
+    </div>
+    <p class="note">* แก้ไขได้เฉพาะชื่อบัญชี/ข้อมูลธนาคาร — รหัสบัญชี (ยร./ยจ./ธ.) คงที่เสมอ เพื่อไม่ให้กระทบรายการที่บันทึกไปแล้ว</p>
+  </section>
+
+  <!-- SYSTEM MANAGEMENT -->
+  <section id="tab-system" style="display:none;">
+    <h2 class="section-title">จัดการระบบ</h2>
+    <div class="grid-2">
+      <div class="panel">
+        <h2 class="section-title" style="font-size:16px;">ข้อมูลวัด</h2>
+        <form onsubmit="saveTempleInfo(event)">
+          <div class="field">
+            <label>ชื่อวัด</label>
+            <input type="text" id="sysTempleName">
+          </div>
+          <div class="field">
+            <label>ที่อยู่ / ตำบล-อำเภอ-จังหวัด</label>
+            <input type="text" id="sysTempleAddress">
+          </div>
+          <div class="field">
+            <label>ยอดเงินสดยกมาต้นงวด (บาท)</label>
+            <input type="number" id="sysOpeningBalance" step="0.01">
+          </div>
+          <button type="submit" class="btn-primary small">บันทึกข้อมูลวัด</button>
+          <span id="templeSaveMsg" style="display:none;color:var(--green);font-size:13px;font-weight:600;margin-left:10px;">✓ บันทึกสำเร็จ</span>
+        </form>
+
+        <h2 class="section-title" style="font-size:16px;margin-top:22px;">บัญชีเงินฝากธนาคาร</h2>
+        <table><tbody id="sysBankTable"></tbody></table>
+        <div class="add-row">
+          <input id="newBankName" placeholder="ชื่อธนาคาร">
+          <input id="newBankAcct" placeholder="เลขที่บัญชี">
+          <button onclick="addBank()">เพิ่ม</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 class="section-title" style="font-size:16px;">แก้ไข / ลบรายการบัญชี</h2>
+        <p class="note" style="margin-top:0;">แก้ไขหรือลบรายการรับ-จ่ายที่เคยบันทึกไว้ (สำหรับผู้ดูแลระบบ)</p>
+        <table>
+          <thead><tr><th>วันที่</th><th>รายการ</th><th style="text-align:right;">จำนวนเงิน</th><th></th></tr></thead>
+          <tbody id="sysTxTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- USER MANAGEMENT -->
+  <section id="tab-users" style="display:none;">
+    <h2 class="section-title">จัดการผู้ใช้งาน</h2>
+    <div class="panel">
+      <table>
+        <thead><tr><th>ชื่อ-นามสกุล</th><th>อีเมล</th><th>สิทธิ์การใช้งาน</th><th></th></tr></thead>
+        <tbody id="usersTable"></tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <h2 class="section-title" style="font-size:16px;">เพิ่มผู้ใช้งานใหม่</h2>
+      <p class="note" style="margin-top:0;">
+        ด้วยเหตุผลด้านความปลอดภัย การสร้างบัญชีผู้ใช้งานใหม่ต้องทำผ่าน Supabase Dashboard เท่านั้น
+        (แอปนี้ใช้กุญแจสาธารณะ ไม่มีสิทธิ์สร้างผู้ใช้งานโดยตรง):
+      </p>
+      <ol class="note" style="margin-top:0;padding-left:18px;">
+        <li>เข้า Supabase Dashboard → เมนู <b>Authentication</b> → แท็บ <b>Users</b></li>
+        <li>กด <b>Add user</b> → <b>Create new user</b> → กรอกอีเมล/รหัสผ่าน → Create</li>
+        <li>ระบบจะสร้างสิทธิ์เริ่มต้นเป็น <b>accountant</b> ให้อัตโนมัติ</li>
+        <li>กลับมาที่หน้านี้ กด <b>รีเฟรช</b> แล้วเปลี่ยนสิทธิ์ผู้ใช้งานคนนั้นได้จากตารางด้านบน</li>
+      </ol>
+      <button class="icon-btn" onclick="loadAllData().then(renderUsersTab)">↻ รีเฟรชรายชื่อผู้ใช้งาน</button>
+    </div>
+  </section>
+
+</div>
+
+<div id="modalRoot"></div>
+
+<script>
+// ---------- Supabase connection ----------
+const SUPABASE_URL = 'https://zqazlzedtimjanoxgqxb.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxYXpsemVkdGltamFub3hncXhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5MjI0NTYsImV4cCI6MjA5OTQ5ODQ1Nn0.RtxE9OEEPTo_7OKb8F_fr0uZnkXfLgIkAtQD1IZrFZ0';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ---------- Live data (loaded from Supabase after login — no more hardcoded demo data) ----------
+let accounts = { income: [], expense: [], bank: [] };
+let transactions = [];
+let entryType = 'income';
+let currentUser = null; // { id, name, role, email }
+
+const roleLabel = {admin:'ผู้ดูแลระบบ', accountant:'เจ้าหน้าที่บัญชี', management:'ฝ่ายบริหาร/อนุมัติ'};
+const roleTabs = {
+  admin:       [['dashboard','แดชบอร์ด'],['entry','บันทึกรายการ'],['ledger','รายการทั้งหมด'],['reports','รายงาน'],['coa','ผังบัญชี'],['system','จัดการระบบ'],['users','ผู้ใช้งาน']],
+  accountant:  [['dashboard','แดชบอร์ด'],['entry','บันทึกรายการ'],['ledger','รายการทั้งหมด'],['reports','รายงาน']],
+  management:  [['dashboard','แดชบอร์ด'],['ledger','รายการทั้งหมด'],['reports','รายงาน'],['coa','ผังบัญชี']],
+};
+
+let templeInfo = { id:null, name:'วัด', address:'', opening:0 };
+
+// ---------- Auth ----------
+async function doLogin(e){
+  e.preventDefault();
+  const email = document.getElementById('loginUser').value.trim();
+  const pass = document.getElementById('loginPass').value;
+  const btn = document.querySelector('#loginForm button[type=submit]');
+  btn.disabled = true; btn.textContent = 'กำลังเข้าสู่ระบบ...';
+
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+
+  btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ';
+
+  if (error || !data.user) {
+    document.getElementById('loginErr').textContent = error?.message === 'Invalid login credentials'
+      ? 'อีเมลหรือรหัสผ่านไม่ถูกต้อง'
+      : (error?.message || 'เข้าสู่ระบบไม่สำเร็จ');
+    document.getElementById('loginErr').style.display = 'block';
+    return;
+  }
+  document.getElementById('loginErr').style.display = 'none';
+  await loadCurrentUserAndData(data.user);
+}
+
+async function loadCurrentUserAndData(authUser){
+  const { data: profile, error: pErr } = await sb.from('profiles').select('*').eq('id', authUser.id).single();
+  if (pErr || !profile) {
+    document.getElementById('loginErr').textContent = 'ไม่พบข้อมูลผู้ใช้งาน (profiles) กรุณาติดต่อผู้ดูแลระบบ';
+    document.getElementById('loginErr').style.display = 'block';
+    await sb.auth.signOut();
+    return;
+  }
+  currentUser = { id: authUser.id, email: authUser.email, name: profile.full_name || authUser.email, role: profile.role };
+
+  document.getElementById('loginScreen').style.display = 'none';
+  document.getElementById('appRoot').style.display = '';
+  renderUserChip();
+  renderNav();
+
+  await loadAllData();
+  const first = roleTabs[currentUser.role][0][0];
+  switchTab(first);
+}
+
+async function doLogout(){
+  await sb.auth.signOut();
+  currentUser = null;
+  document.getElementById('appRoot').style.display='none';
+  document.getElementById('loginScreen').style.display='flex';
+  document.getElementById('loginForm').reset();
+}
+
+// ถ้ามี session เดิมอยู่แล้ว (รีเฟรชหน้า) ให้ล็อกอินอัตโนมัติต่อ
+async function checkExistingSession(){
+  const { data } = await sb.auth.getSession();
+  if (data.session?.user) {
+    await loadCurrentUserAndData(data.session.user);
+  }
+}
+
+// ---------- Load all live data from Supabase ----------
+let profilesCache = [];
+
+async function loadAllData(){
+  const [{ data: coaRows }, { data: bankRows }, { data: settingsRows }, { data: txRows }, { data: profileRows }] = await Promise.all([
+    sb.from('chart_of_accounts').select('*').eq('is_active', true).order('account_type').order('sort_order'),
+    sb.from('bank_accounts').select('*').eq('is_active', true).order('code'),
+    sb.from('temple_settings').select('*').limit(1),
+    sb.from('transactions').select('*, chart_of_accounts(code,name), slip_url').eq('is_deleted', false).order('transaction_date'),
+    sb.from('profiles').select('*')
+  ]);
+
+  profilesCache = profileRows || [];
+  const nameById = Object.fromEntries(profilesCache.map(p=>[p.id, p.full_name]));
+
+  accounts.income = (coaRows || []).filter(a=>a.account_type==='income').map(a=>({id:a.id, code:a.code, name:a.name}));
+  accounts.expense = (coaRows || []).filter(a=>a.account_type==='expense').map(a=>({id:a.id, code:a.code, name:a.name}));
+  accounts.bank = (bankRows || []).map(b=>({id:b.id, code:b.code, bank:b.bank_name, acct:b.account_number}));
+
+  if (settingsRows && settingsRows[0]) {
+    templeInfo = { id: settingsRows[0].id, name: settingsRows[0].temple_name, address: settingsRows[0].address || '', opening: Number(settingsRows[0].opening_cash_balance) || 0 };
+  }
+
+  transactions = (txRows || []).map(t => ({
+    id: t.id,
+    date: t.transaction_date,
+    type: t.transaction_type,
+    code: t.chart_of_accounts?.code || '',
+    name: t.chart_of_accounts?.name || '',
+    amount: Number(t.amount),
+    doc: t.doc_no || '',
+    note: t.note || '',
+    by: nameById[t.recorded_by] || '',
+    approval_status: t.approval_status,
+    recorded_by: t.recorded_by,
+    slip_url: t.slip_url || null
+  }));
+}
+
+function renderUserChip(){
+  document.getElementById('userChip').innerHTML = `
+    <div class="avatar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+        <circle cx="12" cy="7" r="4"/>
+      </svg>
+    </div>
+    <div>
+      <div>${currentUser.name}</div>
+      <span class="role-badge">${roleLabel[currentUser.role]}</span>
+    </div>
+    <button class="logout-btn" onclick="openChangePassword()">เปลี่ยนรหัสผ่าน</button>
+    <button class="logout-btn" onclick="doLogout()">ออกจากระบบ</button>
+  `;
+}
+
+function openChangePassword(){
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal-card">
+        <h3>เปลี่ยนรหัสผ่าน</h3>
+        <div class="login-err" id="pwErr" style="display:none;"></div>
+        <form onsubmit="submitChangePassword(event)">
+          <div class="field"><label>รหัสผ่านใหม่</label><input type="password" id="newPassword" minlength="6" required autocomplete="new-password"></div>
+          <div class="field"><label>ยืนยันรหัสผ่านใหม่</label><input type="password" id="confirmPassword" minlength="6" required autocomplete="new-password"></div>
+          <p class="note" style="margin-top:0;">รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร</p>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" onclick="closeModal()">ยกเลิก</button>
+            <button type="submit" class="btn-primary small">บันทึก</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+}
+
+async function submitChangePassword(e){
+  e.preventDefault();
+  const p1 = document.getElementById('newPassword').value;
+  const p2 = document.getElementById('confirmPassword').value;
+  const errBox = document.getElementById('pwErr');
+  if(p1 !== p2){
+    errBox.textContent = 'รหัสผ่านทั้งสองช่องไม่ตรงกัน';
+    errBox.style.display = 'block';
+    return;
+  }
+  const btn = e.target.querySelector('button[type=submit]');
+  btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+  const { error } = await sb.auth.updateUser({ password: p1 });
+  btn.disabled = false; btn.textContent = 'บันทึก';
+  if(error){
+    errBox.textContent = 'เปลี่ยนรหัสผ่านไม่สำเร็จ: ' + error.message;
+    errBox.style.display = 'block';
+    return;
+  }
+  closeModal();
+  alert('เปลี่ยนรหัสผ่านสำเร็จแล้ว');
+}
+
+function renderNav(){
+  const tabs = roleTabs[currentUser.role];
+  document.getElementById('navTabs').innerHTML = tabs.map((t,i)=>
+    `<button data-tab="${t[0]}" class="${i===0?'active':''}" onclick="switchTab('${t[0]}')">${t[1]}</button>`
+  ).join('');
+}
+
+function baht(n){
+  return Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:0,maximumFractionDigits:2}) + ' บาท';
+}
+
+checkExistingSession();
+
+
+const allTabs = ['dashboard','entry','ledger','reports','coa','system','users'];
+
+function switchTab(name){
+  const allowed = roleTabs[currentUser.role].map(t=>t[0]);
+  if(!allowed.includes(name)) name = allowed[0];
+  document.querySelectorAll('#navTabs button').forEach(b=>b.classList.toggle('active', b.dataset.tab===name));
+  allTabs.forEach(t=>{
+    const el = document.getElementById('tab-'+t);
+    if(el) el.style.display = (t===name) ? '' : 'none';
+  });
+  if(name==='dashboard') renderDashboard();
+  if(name==='entry') renderEntryTab();
+  if(name==='ledger') renderLedger();
+  if(name==='reports') renderReports();
+  if(name==='coa') renderCoa();
+  if(name==='system') renderSystemTab();
+  if(name==='users') renderUsersTab();
+}
+
+function setEntryType(t){
+  entryType = t;
+  document.getElementById('btnTypeIn').className = t==='income' ? 'sel-in' : '';
+  document.getElementById('btnTypeOut').className = t==='expense' ? 'sel-out' : '';
+  populateAccountSelect();
+}
+
+function populateAccountSelect(){
+  const sel = document.getElementById('fAccount');
+  const list = entryType==='income' ? accounts.income : accounts.expense;
+  sel.innerHTML = list.map(a=>`<option value="${a.code}">${a.code} — ${a.name}</option>`).join('');
+}
+
+function previewPhoto(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const url = URL.createObjectURL(file);
+  const img = document.getElementById('photoPreview');
+  img.src = url; img.style.display='block';
+  document.getElementById('photoText').textContent = file.name;
+}
+
+// ---------- Upload slip to Supabase Storage ----------
+async function uploadSlip(file, txId){
+  if(!file) return null;
+  const ext = file.name.split('.').pop();
+  const path = `slips/${txId}_${Date.now()}.${ext}`;
+  const { error } = await sb.storage.from('slips').upload(path, file, { upsert: true });
+  if(error){ console.warn('Upload slip failed:', error.message); return null; }
+  const { data } = sb.storage.from('slips').getPublicUrl(path);
+  return data.publicUrl;
+}
+
+// ---------- Single entry ----------
+async function submitEntry(e){
+  e.preventDefault();
+  const code = document.getElementById('fAccount').value;
+  const list = entryType==='income' ? accounts.income : accounts.expense;
+  const acc = list.find(a=>a.code===code);
+  if(!acc) return;
+  const btn = e.target.querySelector('button[type=submit]');
+  btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+
+  const { data: txData, error } = await sb.from('transactions').insert({
+    transaction_date: document.getElementById('fDate').value || new Date().toISOString().slice(0,10),
+    account_id: acc.id,
+    transaction_type: entryType,
+    amount: parseFloat(document.getElementById('fAmount').value)||0,
+    doc_no: document.getElementById('fDoc').value,
+    note: document.getElementById('fNote').value,
+    payment_method: 'cash',
+    recorded_by: currentUser.id
+  }).select().single();
+
+  if(error){ btn.disabled=false; btn.textContent='บันทึกรายการ'; alert('บันทึกไม่สำเร็จ: '+error.message); return; }
+
+  // Upload slip if any
+  const photoFile = document.getElementById('fPhoto').files[0];
+  if(photoFile && txData){
+    btn.textContent = 'กำลังอัปโหลดสลิป...';
+    const url = await uploadSlip(photoFile, txData.id);
+    if(url) await sb.from('transactions').update({ slip_url: url }).eq('id', txData.id);
+  }
+
+  btn.disabled = false; btn.textContent = 'บันทึกรายการ';
+  e.target.reset();
+  document.getElementById('photoPreview').style.display='none';
+  document.getElementById('photoText').textContent = '📎 แตะเพื่อเลือกไฟล์รูป หรือ PDF';
+  await loadAllData();
+  switchTab('dashboard');
+}
+
+// ---------- Entry mode toggle ----------
+let currentEntryMode = 'single';
+let batchType = 'income';
+let batchRowCount = 0;
+let batchSlipFiles = {};
+
+function setEntryMode(mode){
+  currentEntryMode = mode;
+  document.getElementById('entryModeSingle').style.display = mode==='single' ? '' : 'none';
+  document.getElementById('entryModeBatch').style.display = mode==='batch' ? '' : 'none';
+  document.getElementById('modeSingle').style.background = mode==='single' ? 'var(--navy)' : '#fff';
+  document.getElementById('modeSingle').style.color = mode==='single' ? '#fff' : 'var(--navy)';
+  document.getElementById('modeBatch').style.background = mode==='batch' ? 'var(--navy)' : '#fff';
+  document.getElementById('modeBatch').style.color = mode==='batch' ? '#fff' : 'var(--navy)';
+  if(mode==='batch' && document.getElementById('batchRows').children.length===0) addBatchRow();
+}
+
+function setBatchType(type){
+  batchType = type;
+  document.getElementById('batchBtnIn').style.background = type==='income' ? 'var(--navy)' : '#fff';
+  document.getElementById('batchBtnIn').style.color = type==='income' ? '#fff' : 'var(--navy)';
+  document.getElementById('batchBtnIn').style.borderColor = type==='income' ? 'var(--navy)' : 'var(--line)';
+  document.getElementById('batchBtnOut').style.background = type==='expense' ? 'var(--red)' : '#fff';
+  document.getElementById('batchBtnOut').style.color = type==='expense' ? '#fff' : 'var(--ink)';
+  document.getElementById('batchBtnOut').style.borderColor = type==='expense' ? 'var(--red)' : 'var(--line)';
+  // Re-render account dropdowns in all batch rows
+  document.querySelectorAll('.batch-account-sel').forEach(sel => {
+    const cur = sel.value;
+    const list = type==='income' ? accounts.income : accounts.expense;
+    sel.innerHTML = list.map(a=>`<option value="${a.code}">${a.code} — ${a.name}</option>`).join('');
+    if(list.find(a=>a.code===cur)) sel.value = cur;
+  });
+  updateBatchSummary();
+}
+
+function buildAccountOptions(){
+  const list = batchType==='income' ? accounts.income : accounts.expense;
+  return list.map(a=>`<option value="${a.code}">${a.code} — ${a.name}</option>`).join('');
+}
+
+function addBatchRow(){
+  batchRowCount++;
+  const id = batchRowCount;
+  const tr = document.createElement('tr');
+  tr.id = `brow-${id}`;
+  tr.innerHTML = `
+    <td style="color:var(--gray);font-size:12px;text-align:center;">${id}</td>
+    <td><select class="batch-account-sel" style="width:100%;padding:6px 8px;font-size:13px;background:var(--cream);border:1px solid var(--line);border-radius:6px;">${buildAccountOptions()}</select></td>
+    <td><input type="number" class="batch-amount" min="0" step="0.01" placeholder="0.00" oninput="updateBatchSummary()" style="width:100%;padding:6px 8px;font-size:13px;background:var(--cream);border:1px solid var(--line);border-radius:6px;"></td>
+    <td><input type="text" class="batch-doc" placeholder="เลขที่เอกสาร" style="width:100%;padding:6px 8px;font-size:13px;background:var(--cream);border:1px solid var(--line);border-radius:6px;"></td>
+    <td><input type="text" class="batch-note" placeholder="หมายเหตุ" style="width:100%;padding:6px 8px;font-size:13px;background:var(--cream);border:1px solid var(--line);border-radius:6px;"></td>
+    <td style="text-align:center;">
+      <input type="file" id="bslip-${id}" accept="image/*,application/pdf" style="display:none;" onchange="onBatchSlipChange(${id},this)">
+      <button class="icon-btn" onclick="document.getElementById('bslip-${id}').click()" id="bslip-btn-${id}" title="แนบสลิป">📎</button>
+    </td>
+    <td><button class="icon-btn danger" onclick="removeBatchRow(${id})">✕</button></td>`;
+  document.getElementById('batchRows').appendChild(tr);
+  updateBatchSummary();
+}
+
+function onBatchSlipChange(id, input){
+  const file = input.files[0];
+  if(!file) return;
+  batchSlipFiles[id] = file;
+  const btn = document.getElementById(`bslip-btn-${id}`);
+  btn.textContent = '✅';
+  btn.title = file.name;
+}
+
+function removeBatchRow(id){
+  const tr = document.getElementById(`brow-${id}`);
+  if(tr) tr.remove();
+  delete batchSlipFiles[id];
+  updateBatchSummary();
+}
+
+function clearBatchRows(){
+  document.getElementById('batchRows').innerHTML = '';
+  batchSlipFiles = {};
+  batchRowCount = 0;
+  updateBatchSummary();
+  addBatchRow();
+}
+
+function updateBatchSummary(){
+  const amounts = [...document.querySelectorAll('.batch-amount')].map(i=>parseFloat(i.value)||0);
+  const total = amounts.reduce((s,a)=>s+a,0);
+  const count = amounts.filter(a=>a>0).length;
+  document.getElementById('batchSummary').textContent =
+    count > 0 ? `${count} รายการ · รวม ${baht(total)}` : 'ยังไม่มีรายการ';
+}
+
+async function submitBatch(){
+  const rows = [...document.getElementById('batchRows').querySelectorAll('tr')];
+  if(rows.length===0){ alert('ยังไม่มีรายการ'); return; }
+
+  const date = document.getElementById('batchDate').value || new Date().toISOString().slice(0,10);
+  const list = batchType==='income' ? accounts.income : accounts.expense;
+
+  // Validate
+  const items = [];
+  for(const tr of rows){
+    const code = tr.querySelector('.batch-account-sel').value;
+    const amount = parseFloat(tr.querySelector('.batch-amount').value)||0;
+    if(amount <= 0) continue; // skip empty rows
+    const acc = list.find(a=>a.code===code);
+    if(!acc){ alert(`ไม่พบบัญชี ${code}`); return; }
+    items.push({
+      id: parseInt(tr.id.replace('brow-','')),
+      acc, amount,
+      doc: tr.querySelector('.batch-doc').value,
+      note: tr.querySelector('.batch-note').value,
+    });
+  }
+
+  if(items.length===0){ alert('กรุณากรอกจำนวนเงินอย่างน้อย 1 รายการ'); return; }
+
+  const btn = document.getElementById('batchSubmitBtn');
+  btn.disabled = true;
+  const progress = document.getElementById('batchProgress');
+  const bar = document.getElementById('batchProgressBar');
+  const progressText = document.getElementById('batchProgressText');
+  progress.style.display = '';
+  let done = 0;
+
+  for(const item of items){
+    progressText.textContent = `กำลังบันทึก ${done+1}/${items.length}...`;
+    bar.style.width = `${Math.round((done/items.length)*100)}%`;
+
+    const { data: txData, error } = await sb.from('transactions').insert({
+      transaction_date: date,
+      account_id: item.acc.id,
+      transaction_type: batchType,
+      amount: item.amount,
+      doc_no: item.doc,
+      note: item.note,
+      payment_method: 'cash',
+      recorded_by: currentUser.id
+    }).select().single();
+
+    if(error){ alert(`บันทึกรายการที่ ${done+1} ไม่สำเร็จ: ${error.message}`); break; }
+
+    // Upload slip
+    if(batchSlipFiles[item.id] && txData){
+      progressText.textContent = `กำลังอัปโหลดสลิปรายการที่ ${done+1}...`;
+      const url = await uploadSlip(batchSlipFiles[item.id], txData.id);
+      if(url) await sb.from('transactions').update({ slip_url: url }).eq('id', txData.id);
+    }
+
+    done++;
+  }
+
+  bar.style.width = '100%';
+  progressText.textContent = `✅ บันทึกสำเร็จ ${done} รายการ`;
+
+  btn.disabled = false;
+  await loadAllData();
+  setTimeout(()=>{
+    progress.style.display='none';
+    bar.style.width='0%';
+    clearBatchRows();
+    switchTab('dashboard');
+  }, 1500);
+}
+
+function renderEntryTab(){
+  populateAccountSelect();
+  const box = document.getElementById('quickCoaList');
+  box.innerHTML = accounts.income.slice(0,5).map(a=>`<tr><td>${a.code}</td><td>${a.name}</td></tr>`).join('')
+    + accounts.expense.slice(0,5).map(a=>`<tr><td>${a.code}</td><td>${a.name}</td></tr>`).join('');
+  // Reset batch date
+  const bd = document.getElementById('batchDate');
+  if(bd && !bd.value) bd.value = new Date().toISOString().slice(0,10);
+}
+
+function monthKey(d){ return d.slice(0,7); }
+function monthLabel(k){
+  const months=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const [y,m]=k.split('-'); return months[parseInt(m,10)-1]+' '+y.slice(2);
+}
+
+function renderDashboard(){
+  const income = transactions.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const expense = transactions.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const balance = templeInfo.opening + income - expense;
+
+  const months = {};
+  transactions.forEach(t=>{
+    const k = monthKey(t.date);
+    months[k] = months[k] || {in:0,out:0};
+    months[k][t.type==='income'?'in':'out'] += t.amount;
+  });
+  const sortedMonths = Object.keys(months).sort();
+  const lastKey = sortedMonths[sortedMonths.length-1];
+  const lastMonth = months[lastKey] || {in:0,out:0};
+
+  document.getElementById('cardBalance').textContent = baht(balance);
+  document.getElementById('cardIncome').textContent = baht(lastMonth.in);
+  document.getElementById('cardIncomeSub').textContent = lastKey ? monthLabel(lastKey) : '';
+  document.getElementById('cardExpense').textContent = baht(lastMonth.out);
+  document.getElementById('cardExpenseSub').textContent = lastKey ? monthLabel(lastKey) : '';
+  document.getElementById('cardNet').textContent = baht(income-expense);
+
+  const max = Math.max(1, ...sortedMonths.map(k=>Math.max(months[k].in, months[k].out)));
+  document.getElementById('chartBars').innerHTML = sortedMonths.map(k=>{
+    const hIn = Math.round((months[k].in/max)*150);
+    const hOut = Math.round((months[k].out/max)*150);
+    return `<div class="bar-group">
+      <div class="bar-pair">
+        <div class="bar in" style="height:${hIn}px" title="รับ ${baht(months[k].in)}"></div>
+        <div class="bar out" style="height:${hOut}px" title="จ่าย ${baht(months[k].out)}"></div>
+      </div>
+      <div class="bar-label">${monthLabel(k)}</div>
+    </div>`;
+  }).join('');
+
+  const recent = [...transactions].slice(-6).reverse();
+  document.getElementById('recentTable').querySelector('tbody').innerHTML = recent.map(t=>`
+    <tr>
+      <td><span class="tag ${t.type==='income'?'in':'out'}">${t.type==='income'?'รับ':'จ่าย'}</span></td>
+      <td>${t.name || '-'}</td>
+      <td style="text-align:right;" class="amt ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'-'}${baht(t.amount)}</td>
+    </tr>`).join('') || '<tr><td class="empty">ยังไม่มีรายการ</td></tr>';
+}
+
+function populateLedgerAccountFilter(){
+  const sel = document.getElementById('filterAccount');
+  if(!sel) return;
+  const current = sel.value;
+  const allAccounts = [...accounts.income, ...accounts.expense];
+  sel.innerHTML = '<option value="all">ทุกบัญชี</option>'
+    + accounts.income.map(a=>`<option value="${a.code}">[รับ] ${a.code} ${a.name}</option>`).join('')
+    + accounts.expense.map(a=>`<option value="${a.code}">[จ่าย] ${a.code} ${a.name}</option>`).join('');
+  sel.value = current || 'all';
+}
+
+function clearLedgerFilters(){
+  document.getElementById('searchKeyword').value = '';
+  document.getElementById('filterType').value = 'all';
+  document.getElementById('filterAccount').value = 'all';
+  document.getElementById('filterDateFrom').value = '';
+  document.getElementById('filterDateTo').value = '';
+  renderLedger();
+}
+
+function renderLedger(){
+  populateLedgerAccountFilter();
+
+  const keyword = (document.getElementById('searchKeyword')?.value || '').trim().toLowerCase();
+  const type    = document.getElementById('filterType')?.value || 'all';
+  const account = document.getElementById('filterAccount')?.value || 'all';
+  const dateFrom= document.getElementById('filterDateFrom')?.value || '';
+  const dateTo  = document.getElementById('filterDateTo')?.value || '';
+
+  let rows = [...transactions].sort((a,b)=>a.date<b.date?1:-1);
+
+  // keyword: ค้นหาใน ชื่อรายการ, หมายเหตุ, เลขที่เอกสาร, ชื่อผู้บันทึก, รหัสบัญชี
+  if(keyword){
+    rows = rows.filter(t =>
+      (t.name||'').toLowerCase().includes(keyword) ||
+      (t.note||'').toLowerCase().includes(keyword) ||
+      (t.doc||'').toLowerCase().includes(keyword)  ||
+      (t.by||'').toLowerCase().includes(keyword)   ||
+      (t.code||'').toLowerCase().includes(keyword)
+    );
+  }
+  if(type !== 'all')    rows = rows.filter(t => t.type === type);
+  if(account !== 'all') rows = rows.filter(t => t.code === account);
+  if(dateFrom)          rows = rows.filter(t => t.date >= dateFrom);
+  if(dateTo)            rows = rows.filter(t => t.date <= dateTo);
+
+  // สรุปยอด
+  const totalIn  = rows.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const totalOut = rows.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+
+  const countEl = document.getElementById('ledgerResultCount');
+  const totalEl = document.getElementById('ledgerResultTotal');
+  if(countEl) countEl.textContent = `พบ ${rows.length.toLocaleString()} รายการ`;
+  if(totalEl) totalEl.innerHTML = rows.length
+    ? `รับรวม <span style="color:var(--green)">${baht(totalIn)}</span>
+       &nbsp;|&nbsp; จ่ายรวม <span style="color:var(--red)">${baht(totalOut)}</span>
+       &nbsp;|&nbsp; คงเหลือ <span style="color:var(--navy-deep);font-weight:700">${baht(totalIn-totalOut)}</span>`
+    : '';
+
+  document.getElementById('fullLedgerTable').innerHTML = rows.map(t=>`
+    <tr>
+      <td style="white-space:nowrap;">${t.date}</td>
+      <td style="color:var(--gray);font-size:12px;">${t.doc||'-'}</td>
+      <td><span class="tag ${t.type==='income'?'in':'out'}">${t.type==='income'?'รับ':'จ่าย'}</span></td>
+      <td style="color:var(--navy);font-weight:700;">${t.code||'-'}</td>
+      <td>${highlight(t.name||'-', keyword)}</td>
+      <td style="font-size:12px;color:var(--gray);">${highlight(t.note||'-', keyword)}</td>
+      <td style="text-align:right;" class="amt ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'-'}${baht(t.amount)}</td>
+      <td style="text-align:center;">${t.slip_url
+        ? `<a href="${t.slip_url}" target="_blank" title="ดูสลิป"><img src="${t.slip_url}" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid var(--line);cursor:pointer;"></a>`
+        : '<span style="color:var(--line);font-size:18px;">—</span>'
+      }</td>
+      <td style="font-size:12px;">${t.by||'-'}</td>
+    </tr>`).join('') || `<tr><td class="empty" colspan="9">ไม่พบรายการที่ตรงกับเงื่อนไขที่กรอง</td></tr>`;
+}
+
+function highlight(text, keyword){
+  if(!keyword || !text || text==='-') return text;
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  return text.replace(new RegExp(`(${escaped})`, 'gi'), '<mark style="background:#fef9c3;border-radius:2px;">$1</mark>');
+}
+
+
+
+// ---------- Reports & export ----------
+function filteredTransactions(){
+  const sel = document.getElementById('reportPeriod');
+  const val = sel ? sel.value : 'all';
+  if(val==='all') return transactions;
+  return transactions.filter(t=>monthKey(t.date)===val);
+}
+
+function renderReports(){
+  const sel = document.getElementById('reportPeriod');
+  const months = [...new Set(transactions.map(t=>monthKey(t.date)))].sort();
+  const prevVal = sel.value || 'all';
+  sel.innerHTML = '<option value="all">ทั้งหมดตั้งแต่ต้นงวด</option>' +
+    months.map(m=>`<option value="${m}">${monthLabel(m)}</option>`).join('');
+  sel.value = months.includes(prevVal) ? prevVal : 'all';
+
+  const rows = filteredTransactions();
+
+  // งบรายรับและรายจ่าย — group by account
+  function summarize(type){
+    const list = type==='income' ? accounts.income : accounts.expense;
+    return list.map(a=>{
+      const total = rows.filter(t=>t.type===type && t.code===a.code).reduce((s,t)=>s+t.amount,0);
+      return {code:a.code, name:a.name, total};
+    }).filter(r=>r.total>0);
+  }
+  const incRows = summarize('income');
+  const expRows = summarize('expense');
+  const incTotal = incRows.reduce((s,r)=>s+r.total,0);
+  const expTotal = expRows.reduce((s,r)=>s+r.total,0);
+
+  document.getElementById('stIncomeBody').innerHTML = incRows.map(r=>`
+    <tr><td>${r.code}</td><td>${r.name}</td><td style="text-align:right;" class="amt in">${baht(r.total)}</td></tr>`
+  ).join('') || '<tr><td class="empty" colspan="3">ไม่มีรายรับในช่วงนี้</td></tr>';
+  document.getElementById('stIncomeTotalBody').innerHTML =
+    `<tr><td colspan="2" style="font-weight:700;color:var(--navy-deep);">รวมรายรับ</td><td style="text-align:right;font-weight:700;" class="amt in">${baht(incTotal)}</td></tr>`;
+
+  document.getElementById('stExpenseBody').innerHTML = expRows.map(r=>`
+    <tr><td>${r.code}</td><td>${r.name}</td><td style="text-align:right;" class="amt out">${baht(r.total)}</td></tr>`
+  ).join('') || '<tr><td class="empty" colspan="3">ไม่มีรายจ่ายในช่วงนี้</td></tr>';
+  document.getElementById('stExpenseTotalBody').innerHTML =
+    `<tr><td colspan="2" style="font-weight:700;color:var(--navy-deep);">รวมรายจ่าย</td><td style="text-align:right;font-weight:700;" class="amt out">${baht(expTotal)}</td></tr>
+     <tr><td colspan="2" style="font-weight:700;">รายรับสูง(ต่ำ)กว่ารายจ่าย</td><td style="text-align:right;font-weight:700;">${baht(incTotal-expTotal)}</td></tr>`;
+
+  // รายงานเงินคงเหลือ — เงินสด + ธนาคารแต่ละบัญชี
+  const cashIn = rows.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const cashOut = rows.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const cashBalance = templeInfo.opening + cashIn - cashOut;
+  const bankRows = accounts.bank.map(b=>`<tr><td>${b.bank} (${b.code})</td><td style="text-align:right;">${baht(0)}</td></tr>`).join('');
+  document.getElementById('balanceReportBody').innerHTML = `
+    <tr><td>เงินสดในมือ</td><td style="text-align:right;font-weight:700;">${baht(cashBalance)}</td></tr>
+    ${bankRows}
+    <tr><td style="font-weight:700;color:var(--navy-deep);">รวมเงินคงเหลือ</td><td style="text-align:right;font-weight:700;" class="amt in">${baht(cashBalance)}</td></tr>`;
+
+  // ตรวจสอบ — ด้านรับ / ด้านจ่าย
+  document.getElementById('reconInBody').innerHTML = `
+    <tr><td>เงินคงเหลือยกมา</td><td style="text-align:right;">${baht(templeInfo.opening)}</td></tr>
+    <tr><td>รายรับช่วงนี้</td><td style="text-align:right;">${baht(cashIn)}</td></tr>
+    <tr><td style="font-weight:700;">รวมทั้งสิ้น</td><td style="text-align:right;font-weight:700;">${baht(templeInfo.opening+cashIn)}</td></tr>`;
+  document.getElementById('reconOutBody').innerHTML = `
+    <tr><td>รายจ่ายช่วงนี้</td><td style="text-align:right;">${baht(cashOut)}</td></tr>
+    <tr><td>เงินคงเหลือยกไป</td><td style="text-align:right;">${baht(cashBalance)}</td></tr>
+    <tr><td style="font-weight:700;">รวมทั้งสิ้น</td><td style="text-align:right;font-weight:700;">${baht(cashOut+cashBalance)}</td></tr>`;
+}
+
+function downloadBlob(content, filename, mime){
+  const blob = new Blob([content], {type: mime});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function csvEscape(v){
+  const s = String(v ?? '');
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+
+function exportLedgerCSV(){
+  const rows = filteredTransactions();
+  const header = ['วันที่','ประเภท','รหัสบัญชี','รายการ','จำนวนเงิน','ผู้บันทึก'];
+  const lines = [header.join(',')];
+  rows.forEach(t=>{
+    lines.push([t.date, t.type==='income'?'รับ':'จ่าย', t.code||'', t.name||'', t.amount, t.by||''].map(csvEscape).join(','));
+  });
+  downloadBlob('\uFEFF' + lines.join('\n'), 'รายการบัญชีวัด.csv', 'text/csv;charset=utf-8;');
+}
+
+function exportStatementCSV(){
+  const rows = filteredTransactions();
+  const lines = ['ประเภท,รหัส,รายการ,จำนวนเงิน'];
+  ['income','expense'].forEach(type=>{
+    const list = type==='income' ? accounts.income : accounts.expense;
+    list.forEach(a=>{
+      const total = rows.filter(t=>t.type===type && t.code===a.code).reduce((s,t)=>s+t.amount,0);
+      if(total>0) lines.push([type==='income'?'รายรับ':'รายจ่าย', a.code, a.name, total].map(csvEscape).join(','));
+    });
+  });
+  downloadBlob('\uFEFF' + lines.join('\n'), 'งบรายรับรายจ่าย.csv', 'text/csv;charset=utf-8;');
+}
+
+function exportBackupJSON(){
+  const data = { templeInfo, accounts, transactions, exportedAt: new Date().toISOString() };
+  downloadBlob(JSON.stringify(data, null, 2), 'สำรองข้อมูลบัญชีวัด.json', 'application/json');
+}
+
+// ---------- Export .xlsx in the official Buddhist-affairs-office cash-book format ----------
+function sigBlockRows(startEmptyRows){
+  const rows = [];
+  for(let i=0;i<startEmptyRows;i++) rows.push([]);
+  rows.push(['', 'ตรวจสอบถูกต้องแล้ว', '', '', 'ผู้จัดทำบัญชี']);
+  rows.push([]);
+  rows.push(['', 'ลงชื่อ.......................................................', '', '', 'ลงชื่อ.......................................................']);
+  return rows;
+}
+
+function exportOfficialXLSX(){
+  if(typeof XLSX === 'undefined'){
+    alert('ไม่สามารถโหลดไลบรารี Excel ได้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+    return;
+  }
+  const rows = filteredTransactions();
+  const sel = document.getElementById('reportPeriod');
+  const periodLabel = sel.value==='all' ? 'ทั้งหมดตั้งแต่ต้นงวด' : monthLabel(sel.value);
+  const wb = XLSX.utils.book_new();
+
+  // 1) รหัสบัญชี
+  const coaAOA = [
+    [templeInfo.name],
+    ['ผังบัญชี'],
+    [],
+    ['ชื่อบัญชีแยกประเภทรายรับ', '', '', 'ชื่อบัญชีแยกประเภทรายจ่าย', '', '', 'ชื่อบัญชีเงินฝากธนาคาร'],
+    ['รหัส', 'ชื่อบัญชี', '', 'รหัส', 'ชื่อบัญชี', '', 'รหัส', 'ธนาคาร', 'เลขที่บัญชี', 'ประเภท'],
+  ];
+  const maxRows = Math.max(accounts.income.length, accounts.expense.length, accounts.bank.length);
+  for(let i=0;i<maxRows;i++){
+    coaAOA.push([
+      accounts.income[i]?.code || '', accounts.income[i]?.name || '', '',
+      accounts.expense[i]?.code || '', accounts.expense[i]?.name || '', '',
+      accounts.bank[i]?.code || '', accounts.bank[i]?.bank || '', accounts.bank[i]?.acct || '', accounts.bank[i]?.type || 'ออมทรัพย์'
+    ]);
+  }
+  const wsCoa = XLSX.utils.aoa_to_sheet(coaAOA);
+  wsCoa['!cols'] = [{wch:8},{wch:26},{wch:2},{wch:8},{wch:22},{wch:2},{wch:8},{wch:20},{wch:16},{wch:12}];
+  wsCoa['!merges'] = [
+    {s:{r:0,c:0},e:{r:0,c:9}}, {s:{r:1,c:0},e:{r:1,c:9}},
+    {s:{r:3,c:0},e:{r:3,c:1}}, {s:{r:3,c:3},e:{r:3,c:4}}, {s:{r:3,c:6},e:{r:3,c:9}}
+  ];
+  XLSX.utils.book_append_sheet(wb, wsCoa, 'รหัสบัญชี');
+
+  // 2) สรุปเงินสดรับ-จ่าย (สมุดเงินสดรายวัน)
+  let running = templeInfo.opening;
+  const journalAOA = [
+    [templeInfo.name], ['สมุดเงินสดรับ-จ่ายประจำวัน — ' + periodLabel], [],
+    ['ว.ด.ป', 'เลขที่เอกสาร', 'ประเภท', 'รหัสบัญชี', 'รายการ', 'จำนวนเงิน', 'เงินสดคงเหลือ'],
+    ['', '', '', '', 'ยอดยกมา', templeInfo.opening, templeInfo.opening],
+  ];
+  [...rows].sort((a,b)=>a.date<b.date?-1:1).forEach(t=>{
+    running += t.type==='income' ? t.amount : -t.amount;
+    journalAOA.push([t.date, t.doc||'', t.type==='income'?'รับ':'จ่าย', t.code||'', t.name||'', t.amount, running]);
+  });
+  journalAOA.push([]);
+  journalAOA.push(...sigBlockRows(1));
+  const wsJournal = XLSX.utils.aoa_to_sheet(journalAOA);
+  wsJournal['!cols'] = [{wch:12},{wch:12},{wch:8},{wch:10},{wch:26},{wch:14},{wch:14}];
+  wsJournal['!merges'] = [{s:{r:0,c:0},e:{r:0,c:6}}, {s:{r:1,c:0},e:{r:1,c:6}}];
+  XLSX.utils.book_append_sheet(wb, wsJournal, 'สรุปเงินสดรับ-จ่าย');
+
+  // 3) งบรายรับรายจ่าย
+  function summarize(type){
+    const list = type==='income' ? accounts.income : accounts.expense;
+    return list.map(a=>({code:a.code, name:a.name,
+      total: rows.filter(t=>t.type===type && t.code===a.code).reduce((s,t)=>s+t.amount,0)}))
+      .filter(r=>r.total>0);
+  }
+  const incRows = summarize('income'), expRows = summarize('expense');
+  const incTotal = incRows.reduce((s,r)=>s+r.total,0), expTotal = expRows.reduce((s,r)=>s+r.total,0);
+  const stAOA = [
+    [templeInfo.name], ['งบรายรับและรายจ่าย'], ['สำหรับรอบบัญชี ' + periodLabel], [],
+    ['รายรับ'],
+    ...incRows.map(r=>[r.code, r.name, r.total]),
+    ['', 'รวมรายรับ', incTotal], [],
+    ['รายจ่าย'],
+    ...expRows.map(r=>[r.code, r.name, r.total]),
+    ['', 'รวมรายจ่าย', expTotal], [],
+    ['', 'รายรับสูง(ต่ำ)กว่ารายจ่าย', incTotal-expTotal],
+    ...sigBlockRows(2)
+  ];
+  const wsSt = XLSX.utils.aoa_to_sheet(stAOA);
+  wsSt['!cols'] = [{wch:8},{wch:28},{wch:16}];
+  wsSt['!merges'] = [{s:{r:0,c:0},e:{r:0,c:2}}, {s:{r:1,c:0},e:{r:1,c:2}}, {s:{r:2,c:0},e:{r:2,c:2}}];
+  XLSX.utils.book_append_sheet(wb, wsSt, 'งบรายรับรายจ่าย');
+
+  // 4) รวมเงินคงเหลือ
+  const cashIn = rows.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const cashOut = rows.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const cashBalance = templeInfo.opening + cashIn - cashOut;
+  const balAOA = [
+    [templeInfo.name], ['รายงานเงินคงเหลือ'], ['ณ สิ้นงวด ' + periodLabel], [],
+    ['รายการ', '', 'จำนวนเงิน'],
+    ['เงินสดในมือ', '', cashBalance],
+    ...accounts.bank.map(b=>[`${b.bank} (${b.code})`, '', 0]),
+    [], ['รวมเงินคงเหลือ', '', cashBalance],
+    ...sigBlockRows(2)
+  ];
+  const wsBal = XLSX.utils.aoa_to_sheet(balAOA);
+  wsBal['!cols'] = [{wch:30},{wch:4},{wch:16}];
+  wsBal['!merges'] = [{s:{r:0,c:0},e:{r:0,c:2}}, {s:{r:1,c:0},e:{r:1,c:2}}, {s:{r:2,c:0},e:{r:2,c:2}}];
+  XLSX.utils.book_append_sheet(wb, wsBal, 'รวมเงินคงเหลือ');
+
+  // 5) ตรวจสอบ (กระทบยอด) — สองด้าน รับ/จ่าย
+  const reconAOA = [
+    [templeInfo.name], ['แบบสรุปยอดคงเหลือบัญชีแยกประเภท'], ['ณ สิ้นงวด ' + periodLabel], [],
+    ['ด้านรับ', 'จำนวนเงิน', 'ด้านจ่าย', 'จำนวนเงิน'],
+    ['เงินคงเหลือยกมา', templeInfo.opening, '', ''],
+    ['รายรับประจำงวด', cashIn, 'รายจ่ายประจำงวด', cashOut],
+    ...incRows.map((r,i)=>[r.name, r.total, expRows[i]?.name || '', expRows[i]?.total || '']),
+    [],
+    ['', '', 'เงินคงเหลือยกไป', cashBalance],
+    ['รวมทั้งสิ้น', templeInfo.opening + cashIn, 'รวมทั้งสิ้น', cashOut + cashBalance],
+    ...sigBlockRows(2)
+  ];
+  const wsRecon = XLSX.utils.aoa_to_sheet(reconAOA);
+  wsRecon['!cols'] = [{wch:26},{wch:14},{wch:26},{wch:14}];
+  wsRecon['!merges'] = [{s:{r:0,c:0},e:{r:0,c:3}}, {s:{r:1,c:0},e:{r:1,c:3}}, {s:{r:2,c:0},e:{r:2,c:3}}];
+  XLSX.utils.book_append_sheet(wb, wsRecon, 'ตรวจสอบ');
+
+  XLSX.writeFile(wb, `บัญชีวัด_${templeInfo.name || 'วัด'}_${sel.value}.xlsx`);
+}
+
+function renderCoa(){
+  document.getElementById('coaIncomeTable').innerHTML = accounts.income.map((a,i)=>`
+    <tr><td>${a.code}</td><td>${a.name}</td>
+    <td class="row-actions"><button class="icon-btn" onclick="openEditAccount('income', ${i})">แก้ไข</button></td></tr>`).join('');
+  document.getElementById('coaExpenseTable').innerHTML = accounts.expense.map((a,i)=>`
+    <tr><td>${a.code}</td><td>${a.name}</td>
+    <td class="row-actions"><button class="icon-btn" onclick="openEditAccount('expense', ${i})">แก้ไข</button></td></tr>`).join('');
+  document.getElementById('coaBankTable').innerHTML = accounts.bank.map((a,i)=>`
+    <tr><td>${a.code}</td><td>${a.bank}</td><td>${a.acct}</td>
+    <td class="row-actions"><button class="icon-btn" onclick="openEditAccount('bank', ${i})">แก้ไข</button></td></tr>`).join('');
+}
+
+async function addAccount(kind){
+  const inputId = kind==='income' ? 'newIncomeName' : 'newExpenseName';
+  const input = document.getElementById(inputId);
+  const name = input.value.trim();
+  if(!name) return;
+  const list = accounts[kind];
+  const prefix = kind==='income' ? 'ยร' : 'ยจ';
+  const nextNum = list.length + 1;
+  const { error } = await sb.from('chart_of_accounts').insert({
+    code: `${prefix} ${nextNum}`, account_type: kind, name, sort_order: nextNum
+  });
+  if(error){ alert('เพิ่มบัญชีไม่สำเร็จ: ' + error.message); return; }
+  input.value='';
+  await loadAllData();
+  renderCoa();
+}
+
+function openEditAccount(kind, i){
+  const a = accounts[kind][i];
+  let fieldsHtml;
+  if(kind==='bank'){
+    fieldsHtml = `
+      <div class="field"><label>ธนาคาร</label><input type="text" id="editAccBank" value="${a.bank}"></div>
+      <div class="field"><label>เลขที่บัญชี</label><input type="text" id="editAccAcct" value="${a.acct}"></div>`;
+  } else {
+    fieldsHtml = `<div class="field"><label>ชื่อบัญชี</label><input type="text" id="editAccName" value="${a.name}"></div>`;
+  }
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal-card">
+        <h3>แก้ไขบัญชี ${a.code}</h3>
+        <form onsubmit="saveEditAccount(event, '${kind}', ${i})">
+          ${fieldsHtml}
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" onclick="closeModal()">ยกเลิก</button>
+            <button type="submit" class="btn-primary small">บันทึก</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+}
+
+async function saveEditAccount(e, kind, i){
+  e.preventDefault();
+  const a = accounts[kind][i];
+  let error;
+  if(kind==='bank'){
+    const bank_name = document.getElementById('editAccBank').value.trim();
+    const account_number = document.getElementById('editAccAcct').value.trim();
+    ({ error } = await sb.from('bank_accounts').update({ bank_name, account_number }).eq('id', a.id));
+  } else {
+    const name = document.getElementById('editAccName').value.trim();
+    ({ error } = await sb.from('chart_of_accounts').update({ name }).eq('id', a.id));
+  }
+  if(error){ alert('บันทึกไม่สำเร็จ: ' + error.message); return; }
+  closeModal();
+  await loadAllData();
+  renderCoa();
+  renderEntryTab();
+}
+
+// ---------- System management ----------
+function renderSystemTab(){
+  document.getElementById('sysTempleName').value = templeInfo.name;
+  document.getElementById('sysTempleAddress').value = templeInfo.address;
+  document.getElementById('sysOpeningBalance').value = templeInfo.opening;
+
+  document.getElementById('sysBankTable').innerHTML = accounts.bank.map((b,i)=>`
+    <tr><td>${b.code}</td><td>${b.bank}</td><td>${b.acct}</td>
+    <td><button class="icon-btn danger" onclick="removeBank(${i})">ลบ</button></td></tr>`).join('');
+
+  const rows = [...transactions].sort((a,b)=>a.date<b.date?1:-1);
+  document.getElementById('sysTxTable').innerHTML = rows.map(t=>`
+    <tr>
+      <td>${t.date}</td>
+      <td><span class="tag ${t.type==='income'?'in':'out'}">${t.type==='income'?'รับ':'จ่าย'}</span> ${t.name||'-'}</td>
+      <td style="text-align:right;" class="amt ${t.type==='income'?'in':'out'}">${baht(t.amount)}</td>
+      <td class="row-actions">
+        <button class="icon-btn" onclick="openEditTx(${t.id})">แก้ไข</button>
+        <button class="icon-btn danger" onclick="deleteTx(${t.id})">ลบ</button>
+      </td>
+    </tr>`).join('') || '<tr><td class="empty" colspan="4">ยังไม่มีรายการ</td></tr>';
+}
+
+async function saveTempleInfo(e){
+  e.preventDefault();
+  const name = document.getElementById('sysTempleName').value || 'วัด';
+  const address = document.getElementById('sysTempleAddress').value;
+  const opening = parseFloat(document.getElementById('sysOpeningBalance').value)||0;
+  const btn = e.target.querySelector('button[type=submit]');
+  const msg = document.getElementById('templeSaveMsg');
+  btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+  msg.style.display = 'none';
+
+  let error;
+  if (templeInfo.id) {
+    ({ error } = await sb.from('temple_settings').update({
+      temple_name: name, address, opening_cash_balance: opening
+    }).eq('id', templeInfo.id));
+  } else {
+    // ไม่พบแถวการตั้งค่าเดิม (เช่น ยังไม่เคยตั้งค่า) — สร้างใหม่แทนเพื่อไม่ให้บันทึกไม่ได้เงียบๆ
+    const { data, error: insErr } = await sb.from('temple_settings').insert({
+      temple_name: name, address, opening_cash_balance: opening
+    }).select().single();
+    error = insErr;
+    if (!error && data) templeInfo.id = data.id;
+  }
+
+  btn.disabled = false; btn.textContent = 'บันทึกข้อมูลวัด';
+
+  if(error){ alert('บันทึกไม่สำเร็จ: ' + error.message); return; }
+
+  templeInfo = { ...templeInfo, name, address, opening };
+  document.querySelector('header.top h1').textContent = templeInfo.name;
+  renderDashboard();
+
+  msg.style.display = 'inline';
+  setTimeout(()=>{ msg.style.display = 'none'; }, 3000);
+}
+
+async function addBank(nameId, acctId){
+  nameId = nameId || 'newBankName';
+  acctId = acctId || 'newBankAcct';
+  const nameEl = document.getElementById(nameId);
+  const acctEl = document.getElementById(acctId);
+  const name = nameEl.value.trim();
+  const acct = acctEl.value.trim();
+  if(!name) return;
+  const { error } = await sb.from('bank_accounts').insert({
+    code: `ธ.${accounts.bank.length+1}`, bank_name: name, account_number: acct || '-'
+  });
+  if(error){ alert('เพิ่มบัญชีธนาคารไม่สำเร็จ: ' + error.message); return; }
+  nameEl.value=''; acctEl.value='';
+  await loadAllData();
+  renderCoa();
+  const sysTab = document.getElementById('tab-system');
+  if(sysTab && sysTab.style.display !== 'none') renderSystemTab();
+}
+async function removeBank(i){
+  const b = accounts.bank[i];
+  const { error } = await sb.from('bank_accounts').update({ is_active:false }).eq('id', b.id);
+  if(error){ alert('ลบไม่สำเร็จ: ' + error.message); return; }
+  await loadAllData();
+  renderCoa();
+  const sysTab = document.getElementById('tab-system');
+  if(sysTab && sysTab.style.display !== 'none') renderSystemTab();
+}
+
+function closeModal(){ document.getElementById('modalRoot').innerHTML=''; }
+
+async function deleteTx(id){
+  if(!confirm('ยืนยันการลบรายการนี้?')) return;
+  const { error } = await sb.from('transactions').update({ is_deleted:true }).eq('id', id);
+  if(error){ alert('ลบไม่สำเร็จ: ' + error.message); return; }
+  await loadAllData();
+  renderSystemTab();
+}
+
+function openEditTx(id){
+  const t = transactions.find(x=>x.id===id);
+  if(!t) return;
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal-card">
+        <h3>แก้ไขรายการ</h3>
+        <form onsubmit="saveEditTx(event, ${id})">
+          <div class="field"><label>วันที่</label><input type="date" id="editDate" value="${t.date}"></div>
+          <div class="field"><label>บัญชี</label><input type="text" value="${t.code} — ${t.name}" disabled></div>
+          <div class="field"><label>จำนวนเงิน</label><input type="number" step="0.01" id="editAmount" value="${t.amount}"></div>
+          <div class="field"><label>หมายเหตุ</label><input type="text" id="editNote" value="${t.note||''}"></div>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" onclick="closeModal()">ยกเลิก</button>
+            <button type="submit" class="btn-primary small">บันทึก</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+}
+async function saveEditTx(e, id){
+  e.preventDefault();
+  const { error } = await sb.from('transactions').update({
+    transaction_date: document.getElementById('editDate').value,
+    amount: parseFloat(document.getElementById('editAmount').value)||0,
+    note: document.getElementById('editNote').value
+  }).eq('id', id);
+  if(error){ alert('บันทึกไม่สำเร็จ: ' + error.message); return; }
+  closeModal();
+  await loadAllData();
+  renderSystemTab();
+}
+
+// ---------- User management ----------
+function renderUsersTab(){
+  document.getElementById('usersTable').innerHTML = profilesCache.map(u=>`
+    <tr>
+      <td>
+        <span id="uname-${u.id}">${u.full_name}</span>
+        <button class="icon-btn" style="margin-left:8px;" onclick="openEditUserName('${u.id}')">แก้ไข</button>
+      </td>
+      <td style="font-size:12px;color:var(--gray);">${u.id===currentUser.id ? currentUser.email : ''}</td>
+      <td>
+        <select onchange="changeUserRole('${u.id}', this.value)" ${u.id===currentUser.id ? 'disabled' : ''}>
+          <option value="admin" ${u.role==='admin'?'selected':''}>Admin</option>
+          <option value="accountant" ${u.role==='accountant'?'selected':''}>Accountant</option>
+          <option value="management" ${u.role==='management'?'selected':''}>Management</option>
+        </select>
+      </td>
+      <td>${u.id===currentUser.id
+          ? '<span class="note" style="margin:0;">ผู้ใช้งานปัจจุบัน</span>'
+          : `<button class="icon-btn ${u.is_active?'danger':''}" onclick="toggleUserActive('${u.id}', ${!u.is_active})">${u.is_active ? 'ปิดการใช้งาน' : 'เปิดการใช้งาน'}</button>`}</td>
+    </tr>`).join('') || '<tr><td class="empty" colspan="4">ยังไม่มีผู้ใช้งาน</td></tr>';
+}
+
+function openEditUserName(id){
+  const u = profilesCache.find(x=>x.id===id);
+  if(!u) return;
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
+      <div class="modal-card">
+        <h3>แก้ไขชื่อ-นามสกุล</h3>
+        <form onsubmit="saveEditUserName(event, '${id}')">
+          <div class="field"><label>ชื่อ-นามสกุล</label><input type="text" id="editUserName" value="${u.full_name || ''}" required></div>
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" onclick="closeModal()">ยกเลิก</button>
+            <button type="submit" class="btn-primary small">บันทึก</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+}
+
+async function saveEditUserName(e, id){
+  e.preventDefault();
+  const full_name = document.getElementById('editUserName').value.trim();
+  if(!full_name) return;
+  const { error } = await sb.from('profiles').update({ full_name }).eq('id', id);
+  if(error){ alert('บันทึกไม่สำเร็จ: ' + error.message); return; }
+  closeModal();
+  await loadAllData();
+  renderUsersTab();
+  if(id === currentUser.id){
+    currentUser.name = full_name;
+    renderUserChip();
+  }
+}
+
+async function changeUserRole(id, role){
+  const { error } = await sb.from('profiles').update({ role }).eq('id', id);
+  if(error){ alert('เปลี่ยนสิทธิ์ไม่สำเร็จ: ' + error.message); return; }
+  await loadAllData();
+  renderUsersTab();
+}
+
+async function toggleUserActive(id, makeActive){
+  const { error } = await sb.from('profiles').update({ is_active: makeActive }).eq('id', id);
+  if(error){ alert('บันทึกไม่สำเร็จ: ' + error.message); return; }
+  await loadAllData();
+  renderUsersTab();
+}
+
+// init
+document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+setEntryType('income');
+</script>
+</body>
+</html>
