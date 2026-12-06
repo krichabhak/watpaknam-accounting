@@ -809,8 +809,10 @@
 
 <script>
 // ---------- Supabase connection ----------
-const SUPABASE_URL = 'https://zqazlzedtimjanoxgqxb.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxYXpsemVkdGltamFub3hncXhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5MjI0NTYsImV4cCI6MjA5OTQ5ODQ1Nn0.RtxE9OEEPTo_7OKb8F_fr0uZnkXfLgIkAtQD1IZrFZ0';
+//const SUPABASE_URL = 'https://zqazlzedtimjanoxgqxb.supabase.co';
+const  SUPABASE_URL = 'https://supabase.co';
+
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxnY2Fma2pxdGdkeHF2am9xeXVlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5MjQ1MjgsImV4cCI6MjA5OTUwMDUyOH0.HzdKBt3eNPls_JVf-5HzYNc8CWtlxHJAO5TF3I021Hs';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // ---------- Live data (loaded from Supabase after login — no more hardcoded demo data) ----------
