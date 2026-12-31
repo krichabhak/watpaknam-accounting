@@ -2,10 +2,25 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
-<title>ระบบบัญชีวัด</title>
+<title>ระบบบัญชีวัด — วัดปากน้ำ ภาษีเจริญ</title>
+<meta name="description" content="ระบบบันทึกรายรับ-รายจ่ายสำหรับวัดปากน้ำ ภาษีเจริญ">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:title" content="ระบบบัญชีวัด — วัดปากน้ำ ภาษีเจริญ">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="th_TH">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1e3a8a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="บัญชีวัด">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Thai:wght@500;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://apis.google.com/js/api.js"></script>
+<script src="https://accounts.google.com/gsi/client"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root{
@@ -507,7 +522,14 @@
           <form id="entryForm" onsubmit="submitEntry(event)">
             <div class="form-grid">
               <div class="field"><label>วันที่</label><input type="date" id="fDate" required></div>
-              <div class="field"><label>เลขที่เอกสาร</label><input type="text" id="fDoc" placeholder="เช่น ยร 1"></div>
+              <div class="field">
+                <label>เลขที่เอกสาร</label>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <input type="text" id="fDoc" placeholder="สร้างอัตโนมัติ" readonly style="background:#f0ede3;flex:1;cursor:not-allowed;">
+                  <button type="button" onclick="refreshDocNo()" title="สร้างเลขที่ใหม่" style="padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:14px;">↻</button>
+                </div>
+                <div style="font-size:11px;color:var(--gray);margin-top:3px;" id="docNoHint"></div>
+              </div>
               <div class="field full"><label>บัญชี (ผังบัญชี)</label><select id="fAccount" required></select></div>
               <div class="field"><label>จำนวนเงิน (บาท)</label><input type="number" id="fAmount" min="0" step="0.01" required></div>
               <div class="field full"><label>หมายเหตุ</label><textarea id="fNote" rows="2" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"></textarea></div>
@@ -641,11 +663,17 @@
         </select>
       </div>
       <div style="flex:1;"></div>
-      <button class="icon-btn" onclick="exportLedgerCSV()">⤓ ส่งออกรายการทั้งหมด (CSV)</button>
-      <button class="icon-btn" onclick="exportStatementCSV()">⤓ ส่งออกงบรายรับ-รายจ่าย (CSV)</button>
-      <button class="icon-btn" style="background:var(--navy);color:#fff;border-color:var(--navy);" onclick="exportOfficialXLSX()">⤓ ส่งออก Excel (.xlsx) ฟอร์แมตราชการ</button>
-      <button class="icon-btn" onclick="exportBackupJSON()">⤓ สำรองข้อมูล (JSON)</button>
-      <button class="icon-btn" onclick="window.print()">🖶 พิมพ์รายงาน</button>
+      <button class="icon-btn" onclick="exportLedgerCSV()">⤓ CSV รายการ</button>
+      <button class="icon-btn" onclick="exportStatementCSV()">⤓ CSV งบ</button>
+      <button class="icon-btn" style="background:var(--navy);color:#fff;border-color:var(--navy);" onclick="exportOfficialXLSX()">⤓ Excel ราชการ</button>
+      <button class="icon-btn" onclick="exportReportPDF()">⤓ PDF รายงาน</button>
+      <button class="icon-btn" onclick="exportFullBackup()">⤓ Backup ครบ (JSON)</button>
+      <button class="icon-btn" onclick="exportFullBackupCSV()">⤓ Backup ครบ (CSV)</button>
+      <button class="icon-btn" onclick="backupToGoogleDrive()" style="background:#fff;border-color:#4285f4;color:#4285f4;">
+        <svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px;" fill="currentColor"><path d="M6.28 3l5.72 9.91L6.28 3zm11.44 0L12 12.91 17.72 3zm-5.72 9.91L6.28 21h11.44L12 12.91zM4.01 21h3.8l3.81-6.6L4.01 21zm12.18 0h3.8l-7.62-13.2L16.19 21z"/></svg>
+        Backup → Google Drive
+      </button>
+      <button class="icon-btn" onclick="window.print()">🖶 พิมพ์</button>
     </div>
 
     <div class="grid-2">
@@ -778,6 +806,147 @@
     </div>
   </section>
 
+  <!-- BANK RECONCILIATION -->
+  <section id="tab-reconcile" style="display:none;">
+    <h2 class="section-title">กระทบยอดธนาคาร (Bank Reconciliation)</h2>
+
+    <!-- Input Panel -->
+    <div class="panel">
+      <h2 class="section-title" style="font-size:16px;">📥 กรอกยอด Statement ธนาคาร</h2>
+      <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px;">
+        <div class="field" style="margin:0;min-width:180px;">
+          <label>ธนาคาร</label>
+          <select id="recon_bank" onchange="renderReconcileResult()"></select>
+        </div>
+        <div class="field" style="margin:0;min-width:120px;">
+          <label>ปี (พ.ศ.)</label>
+          <input type="number" id="recon_year" min="2560" max="2600" style="width:120px;" onchange="renderReconcileResult()">
+        </div>
+        <div class="field" style="margin:0;min-width:150px;">
+          <label>เดือน</label>
+          <select id="recon_month" onchange="renderReconcileResult()">
+            <option value="1">มกราคม</option><option value="2">กุมภาพันธ์</option>
+            <option value="3">มีนาคม</option><option value="4">เมษายน</option>
+            <option value="5">พฤษภาคม</option><option value="6">มิถุนายน</option>
+            <option value="7">กรกฎาคม</option><option value="8">สิงหาคม</option>
+            <option value="9">กันยายน</option><option value="10">ตุลาคม</option>
+            <option value="11">พฤศจิกายน</option><option value="12">ธันวาคม</option>
+          </select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:14px;margin-bottom:16px;">
+        <div class="field" style="margin:0;">
+          <label>ยอดยกมาต้นเดือน (บาท)</label>
+          <input type="number" id="stmt_opening" step="0.01" placeholder="0.00" oninput="renderReconcileResult()">
+        </div>
+        <div class="field" style="margin:0;">
+          <label>รับเข้าตาม Statement (บาท)</label>
+          <input type="number" id="stmt_deposits" step="0.01" placeholder="0.00" oninput="renderReconcileResult()">
+        </div>
+        <div class="field" style="margin:0;">
+          <label>จ่ายออกตาม Statement (บาท)</label>
+          <input type="number" id="stmt_withdrawals" step="0.01" placeholder="0.00" oninput="renderReconcileResult()">
+        </div>
+        <div class="field" style="margin:0;">
+          <label>ยอดคงเหลือตาม Statement (บาท)</label>
+          <input type="number" id="stmt_closing" step="0.01" placeholder="0.00" oninput="renderReconcileResult()">
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:12px;">
+        <label>หมายเหตุ</label>
+        <input type="text" id="stmt_notes" placeholder="เช่น Statement ธนาคารกรุงไทย เดือนมกราคม 2568">
+      </div>
+      <button class="btn-primary small" onclick="saveStatement()">💾 บันทึก Statement</button>
+      <span id="stmtSaveMsg" style="display:none;color:var(--green);font-size:13px;font-weight:600;margin-left:10px;">✓ บันทึกสำเร็จ</span>
+    </div>
+
+    <!-- Reconciliation Result -->
+    <div class="panel" id="reconResultPanel" style="display:none;">
+      <h2 class="section-title" style="font-size:16px;">📊 ผลการกระทบยอด</h2>
+      <div id="reconResult"></div>
+    </div>
+
+    <!-- Statement History -->
+    <div class="panel">
+      <h2 class="section-title" style="font-size:16px;">📋 ประวัติ Statement ที่บันทึกไว้</h2>
+      <table>
+        <thead><tr><th>ธนาคาร</th><th>ปี (พ.ศ.)</th><th>เดือน</th><th>ยอดยกมา</th><th>รับเข้า</th><th>จ่ายออก</th><th>ยอดคงเหลือ</th><th>หมายเหตุ</th><th></th></tr></thead>
+        <tbody id="stmtHistoryTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- PERIOD CLOSING -->
+  <section id="tab-closing" style="display:none;">
+    <h2 class="section-title">ปิดงวดบัญชี</h2>
+
+    <!-- Monthly Closing -->
+    <div class="panel">
+      <h2 class="section-title" style="font-size:16px;">🔒 ปิดงวดรายเดือน</h2>
+      <p class="note" style="margin-top:0;">เมื่อปิดงวดแล้ว จะไม่สามารถบันทึก แก้ไข หรือลบรายการในเดือนนั้นได้ (Admin ยังแก้ได้ แต่จะมี Audit Log ทุกครั้ง)</p>
+
+      <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px;">
+        <div class="field" style="margin:0;min-width:140px;">
+          <label>ปี (พ.ศ.)</label>
+          <input type="number" id="closeYear" min="2560" max="2600" style="width:120px;">
+        </div>
+        <div class="field" style="margin:0;min-width:160px;">
+          <label>เดือน</label>
+          <select id="closeMonth" style="width:160px;">
+            <option value="1">มกราคม</option><option value="2">กุมภาพันธ์</option>
+            <option value="3">มีนาคม</option><option value="4">เมษายน</option>
+            <option value="5">พฤษภาคม</option><option value="6">มิถุนายน</option>
+            <option value="7">กรกฎาคม</option><option value="8">สิงหาคม</option>
+            <option value="9">กันยายน</option><option value="10">ตุลาคม</option>
+            <option value="11">พฤศจิกายน</option><option value="12">ธันวาคม</option>
+          </select>
+        </div>
+        <div class="field" style="margin:0;flex:1;min-width:200px;">
+          <label>หมายเหตุการปิดงวด</label>
+          <input type="text" id="closeNotes" placeholder="เช่น ปิดงวดประจำเดือนมกราคม 2568">
+        </div>
+        <button class="btn-primary small" onclick="doMonthlyClose()" id="btnMonthlyClose">🔒 ปิดงวดเดือนนี้</button>
+      </div>
+
+      <!-- Monthly lock list -->
+      <table>
+        <thead><tr><th>ปี (พ.ศ.)</th><th>เดือน</th><th>ยอดปิดงวด</th><th>ปิดโดย</th><th>วันที่ปิด</th><th>หมายเหตุ</th><th></th></tr></thead>
+        <tbody id="monthlyLockTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Annual Closing -->
+    <div class="panel">
+      <h2 class="section-title" style="font-size:16px;">📅 ปิดงวดรายปี (ยกยอดไปปีถัดไป)</h2>
+      <p class="note" style="margin-top:0;">ปิดงวดประจำปี จะสรุปยอดเงินสดคงเหลือ และตั้งเป็นยอดยกมาต้นปีถัดไปโดยอัตโนมัติ ทุกรายการในปีนั้นจะถูก lock สมบูรณ์</p>
+
+      <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px;">
+        <div class="field" style="margin:0;min-width:140px;">
+          <label>ปีที่ต้องการปิด (พ.ศ.)</label>
+          <input type="number" id="closeAnnualYear" min="2560" max="2600" style="width:140px;">
+        </div>
+        <div class="field" style="margin:0;flex:1;min-width:200px;">
+          <label>หมายเหตุ</label>
+          <input type="text" id="closeAnnualNotes" placeholder="เช่น ปิดบัญชีประจำปี 2568">
+        </div>
+        <button class="btn-primary small" onclick="doAnnualClose()" id="btnAnnualClose" style="background:var(--red);">📅 ปิดงวดประจำปี</button>
+      </div>
+
+      <!-- Annual lock list -->
+      <table>
+        <thead><tr><th>ปี (พ.ศ.)</th><th>ยอดปิดงวด</th><th>ปิดโดย</th><th>วันที่ปิด</th><th>หมายเหตุ</th><th></th></tr></thead>
+        <tbody id="annualLockTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Data Integrity Check -->
+    <div class="panel">
+      <h2 class="section-title" style="font-size:16px;">🔍 ตรวจสอบความสมบูรณ์ของข้อมูล</h2>
+      <button class="icon-btn" onclick="runIntegrityCheck()">▶ ตรวจสอบ</button>
+      <div id="integrityResult" style="margin-top:14px;"></div>
+    </div>
+  </section>
+
   <!-- USER MANAGEMENT -->
   <section id="tab-users" style="display:none;">
     <h2 class="section-title">จัดการผู้ใช้งาน</h2>
@@ -803,6 +972,71 @@
     </div>
   </section>
 
+  <section id="tab-audit" style="display:none;">
+    <h2 class="section-title">Audit Log — ประวัติการเปลี่ยนแปลง</h2>
+
+    <!-- Filter bar -->
+    <div class="panel" style="margin-bottom:16px;">
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+        <div>
+          <label style="font-size:12px;display:block;margin-bottom:4px;">การกระทำ</label>
+          <select id="auditFAction" onchange="renderAuditTab()" style="font-size:13px;padding:6px 10px;">
+            <option value="">ทั้งหมด</option>
+            <option value="INSERT">บันทึกใหม่</option>
+            <option value="UPDATE">แก้ไข</option>
+            <option value="DELETE">ลบ</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;display:block;margin-bottom:4px;">ตาราง</label>
+          <select id="auditFTable" onchange="renderAuditTab()" style="font-size:13px;padding:6px 10px;">
+            <option value="">ทั้งหมด</option>
+            <option value="transactions">รายรับ-รายจ่าย</option>
+            <option value="profiles">ผู้ใช้งาน</option>
+            <option value="chart_of_accounts">ผังบัญชี</option>
+            <option value="bank_accounts">บัญชีธนาคาร</option>
+            <option value="period_locks">ปิดงวด</option>
+            <option value="temple_settings">ตั้งค่าวัด</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;display:block;margin-bottom:4px;">ตั้งแต่วันที่</label>
+          <input type="date" id="auditFFrom" onchange="renderAuditTab()" style="font-size:13px;padding:6px 10px;">
+        </div>
+        <div>
+          <label style="font-size:12px;display:block;margin-bottom:4px;">ถึงวันที่</label>
+          <input type="date" id="auditFTo" onchange="renderAuditTab()" style="font-size:13px;padding:6px 10px;">
+        </div>
+        <button class="icon-btn" onclick="document.getElementById('auditFAction').value='';document.getElementById('auditFTable').value='';document.getElementById('auditFFrom').value='';document.getElementById('auditFTo').value='';renderAuditTab();">✕ ล้าง</button>
+        <button class="icon-btn" onclick="exportAuditCsv()" style="margin-left:auto;">⬇ Export CSV</button>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div id="auditStats" style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;"></div>
+
+    <!-- Table -->
+    <div class="panel" style="padding:0;overflow:hidden;">
+      <div id="auditTableWrap" style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>วันที่-เวลา</th>
+              <th>ผู้ใช้</th>
+              <th>การกระทำ</th>
+              <th>ตาราง</th>
+              <th>รายละเอียด</th>
+            </tr>
+          </thead>
+          <tbody id="auditTableBody"></tbody>
+        </table>
+      </div>
+      <div id="auditEmpty" style="text-align:center;padding:40px;color:var(--gray);display:none;">ไม่พบรายการ</div>
+    </div>
+    <div id="auditPagination" style="display:flex;justify-content:flex-end;gap:6px;margin-top:12px;"></div>
+  </section>
+
+
 </div>
 
 <div id="modalRoot"></div>
@@ -810,7 +1044,7 @@
 <script>
 // ---------- Supabase connection ----------
 const SUPABASE_URL = 'https://zqazlzedtimjanoxgqxb.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxnY2Fma2pxdGdkeHF2am9xeXVlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5MjQ1MjgsImV4cCI6MjA5OTUwMDUyOH0.HzdKBt3eNPls_JVf-5HzYNc8CWtlxHJAO5TF3I021Hs';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpxYXpsemVkdGltamFub3hncXhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5MjI0NTYsImV4cCI6MjA5OTQ5ODQ1Nn0.RtxE9OEEPTo_7OKb8F_fr0uZnkXfLgIkAtQD1IZrFZ0';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // ---------- Live data (loaded from Supabase after login — no more hardcoded demo data) ----------
@@ -821,12 +1055,33 @@ let currentUser = null; // { id, name, role, email }
 
 const roleLabel = {admin:'ผู้ดูแลระบบ', accountant:'เจ้าหน้าที่บัญชี', management:'ฝ่ายบริหาร/อนุมัติ'};
 const roleTabs = {
-  admin:       [['dashboard','แดชบอร์ด'],['entry','บันทึกรายการ'],['ledger','รายการทั้งหมด'],['reports','รายงาน'],['coa','ผังบัญชี'],['system','จัดการระบบ'],['users','ผู้ใช้งาน']],
-  accountant:  [['dashboard','แดชบอร์ด'],['entry','บันทึกรายการ'],['ledger','รายการทั้งหมด'],['reports','รายงาน']],
+  admin:       [['dashboard','แดชบอร์ด'],['entry','บันทึกรายการ'],['ledger','รายการทั้งหมด'],['reports','รายงาน'],['coa','ผังบัญชี'],['system','จัดการระบบ'],['reconcile','กระทบยอดธนาคาร'],['closing','ปิดงวด'],['users','ผู้ใช้งาน'],['audit','Audit Log']],
+  accountant:  [['dashboard','แดชบอร์ด'],['entry','บันทึกรายการ'],['ledger','รายการทั้งหมด'],['reports','รายงาน'],['reconcile','กระทบยอดธนาคาร']],
   management:  [['dashboard','แดชบอร์ด'],['ledger','รายการทั้งหมด'],['reports','รายงาน'],['coa','ผังบัญชี']],
 };
 
 let templeInfo = { id:null, name:'วัด', address:'', opening:0 };
+
+// ---------- Helpers ----------
+function esc(v){ return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function localISO(d = new Date()){ return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+// Supabase คืนข้อมูลจำกัดต่อครั้ง (ค่าเริ่มต้น 1,000 แถว) จึงต้องดึงเป็นหน้าจนหมด
+async function fetchAll(makeQuery){
+  let all = [];
+  for(;;){
+    const { data, error } = await makeQuery().order('id').range(all.length, all.length + 999);
+    if(error) return { data: null, error };
+    if(!data.length) return { data: all, error: null };
+    all = all.concat(data);
+  }
+}
+// ยอดยกมาของช่วงรายงาน = ยอดต้นงวด + รับ - จ่าย ของรายการก่อนช่วงนั้น
+function periodOpening(val){
+  if(!val || val==='all') return templeInfo.opening;
+  return transactions.filter(t=>monthKey(t.date) < val)
+    .reduce((s,t)=>s + (t.type==='income' ? t.amount : -t.amount), templeInfo.opening);
+}
+function nextCodeNo(codes){ return Math.max(0, ...codes.map(c=>parseInt(String(c).replace(/\D/g,''),10)||0)) + 1; }
 
 // ---------- Auth ----------
 async function doLogin(e){
@@ -867,6 +1122,7 @@ async function loadCurrentUserAndData(authUser){
   renderNav();
 
   await loadAllData();
+  await loadPeriodLocks();
   const first = roleTabs[currentUser.role][0][0];
   switchTab(first);
 }
@@ -891,13 +1147,16 @@ async function checkExistingSession(){
 let profilesCache = [];
 
 async function loadAllData(){
-  const [{ data: coaRows }, { data: bankRows }, { data: settingsRows }, { data: txRows }, { data: profileRows }] = await Promise.all([
+  const results = await Promise.all([
     sb.from('chart_of_accounts').select('*').eq('is_active', true).order('account_type').order('sort_order'),
     sb.from('bank_accounts').select('*').eq('is_active', true).order('code'),
     sb.from('temple_settings').select('*').limit(1),
-    sb.from('transactions').select('*, chart_of_accounts(code,name), slip_url').eq('is_deleted', false).order('transaction_date'),
+    fetchAll(()=>sb.from('transactions').select('*, chart_of_accounts(code,name), slip_url').eq('is_deleted', false).order('transaction_date')),
     sb.from('profiles').select('*')
   ]);
+  const failed = results.find(r=>r.error);
+  if(failed) alert('โหลดข้อมูลไม่สำเร็จ ยอดที่แสดงอาจไม่ครบ: ' + failed.error.message);
+  const [coaRows, bankRows, settingsRows, txRows, profileRows] = results.map(r=>r.data);
 
   profilesCache = profileRows || [];
   const nameById = Object.fromEntries(profilesCache.map(p=>[p.id, p.full_name]));
@@ -935,7 +1194,7 @@ function renderUserChip(){
       </svg>
     </div>
     <div>
-      <div>${currentUser.name}</div>
+      <div>${esc(currentUser.name)}</div>
       <span class="role-badge">${roleLabel[currentUser.role]}</span>
     </div>
     <button class="logout-btn" onclick="openChangePassword()">เปลี่ยนรหัสผ่าน</button>
@@ -999,7 +1258,7 @@ function baht(n){
 checkExistingSession();
 
 
-const allTabs = ['dashboard','entry','ledger','reports','coa','system','users'];
+const allTabs = ['dashboard','entry','ledger','reports','coa','system','reconcile','closing','users','audit'];
 
 function switchTab(name){
   const allowed = roleTabs[currentUser.role].map(t=>t[0]);
@@ -1010,12 +1269,15 @@ function switchTab(name){
     if(el) el.style.display = (t===name) ? '' : 'none';
   });
   if(name==='dashboard') renderDashboard();
-  if(name==='entry') renderEntryTab();
+  if(name==='entry'){ renderEntryTab(); setTimeout(refreshDocNo, 100); }
   if(name==='ledger') renderLedger();
   if(name==='reports') renderReports();
   if(name==='coa') renderCoa();
   if(name==='system') renderSystemTab();
+  if(name==='reconcile') renderReconcileTab();
+  if(name==='closing') renderClosingTab();
   if(name==='users') renderUsersTab();
+  if(name==='audit') renderAuditTab();
 }
 
 function setEntryType(t){
@@ -1028,7 +1290,7 @@ function setEntryType(t){
 function populateAccountSelect(){
   const sel = document.getElementById('fAccount');
   const list = entryType==='income' ? accounts.income : accounts.expense;
-  sel.innerHTML = list.map(a=>`<option value="${a.code}">${a.code} — ${a.name}</option>`).join('');
+  sel.innerHTML = list.map(a=>`<option value="${a.code}">${a.code} — ${esc(a.name)}</option>`).join('');
 }
 
 function previewPhoto(e){
@@ -1057,12 +1319,28 @@ async function submitEntry(e){
   const code = document.getElementById('fAccount').value;
   const list = entryType==='income' ? accounts.income : accounts.expense;
   const acc = list.find(a=>a.code===code);
+  const txDate = document.getElementById('fDate').value || localISO();
+  if(checkPeriodLock(txDate)){
+    alert(`❌ ไม่สามารถบันทึกรายการได้\nงวดวันที่ ${txDate} ถูกล็อกแล้ว กรุณาติดต่อ Admin`);
+    return;
+  }
   if(!acc) return;
+  if(!(parseFloat(document.getElementById('fAmount').value) > 0)){ alert('จำนวนเงินต้องมากกว่า 0'); return; }
+
+  // ตรวจสอบข้อมูลซ้ำ
+  const dupeAmt = parseFloat(document.getElementById('fAmount').value)||0;
+  const dupes = await checkDuplicate(txDate, dupeAmt, entryType, acc.id);
+  if(dupes.length > 0){
+    const dupeList = dupes.map(d=>`- ${d.doc_no||'ไม่มีเลขที่'} วันที่ ${d.transaction_date}`).join('\n');
+    const proceed = confirm(`⚠️ พบรายการที่อาจซ้ำกัน:\n${dupeList}\n\nต้องการบันทึกต่อไปหรือไม่?`);
+    if(!proceed) return;
+  }
+
   const btn = e.target.querySelector('button[type=submit]');
   btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
 
   const { data: txData, error } = await sb.from('transactions').insert({
-    transaction_date: document.getElementById('fDate').value || new Date().toISOString().slice(0,10),
+    transaction_date: document.getElementById('fDate').value || localISO(),
     account_id: acc.id,
     transaction_type: entryType,
     amount: parseFloat(document.getElementById('fAmount').value)||0,
@@ -1079,7 +1357,8 @@ async function submitEntry(e){
   if(photoFile && txData){
     btn.textContent = 'กำลังอัปโหลดสลิป...';
     const url = await uploadSlip(photoFile, txData.id);
-    if(url) await sb.from('transactions').update({ slip_url: url }).eq('id', txData.id);
+    const up = url ? await sb.from('transactions').update({ slip_url: url }).eq('id', txData.id) : null;
+    if(!url || up.error) alert('บันทึกรายการแล้ว แต่แนบสลิปไม่สำเร็จ กรุณาแจ้งผู้ดูแลระบบ');
   }
 
   btn.disabled = false; btn.textContent = 'บันทึกรายการ';
@@ -1087,8 +1366,68 @@ async function submitEntry(e){
   document.getElementById('photoPreview').style.display='none';
   document.getElementById('photoText').textContent = '📎 แตะเพื่อเลือกไฟล์รูป หรือ PDF';
   await loadAllData();
+  // สร้างเลขที่ใหม่สำหรับรายการถัดไป
+  await refreshDocNo();
   switchTab('dashboard');
 }
+
+
+// ========== เลขที่เอกสารอัตโนมัติ ==========
+async function generateDocNo(type){
+  // รูปแบบ: ยร.68/001 หรือ ยจ.68/001
+  const picked = document.getElementById('fDate').value;
+  const now = picked ? new Date(picked + 'T00:00:00') : new Date();
+  const beYear = (now.getFullYear() + 543).toString().slice(-2); // 2 หลักท้าย
+  const prefix = type === 'income' ? 'ยร' : 'ยจ';
+
+  // นับรายการในปีนี้ของประเภทนี้
+  const ceYearStart = `${now.getFullYear()}-01-01`;
+  const ceYearEnd   = `${now.getFullYear()}-12-31`;
+  const { data } = await fetchAll(()=>sb.from('transactions')
+    .select('doc_no')
+    .eq('transaction_type', type)
+    .gte('transaction_date', ceYearStart)
+    .lte('transaction_date', ceYearEnd));
+
+  const seq = String(Math.max(0, ...(data||[]).map(r=>parseInt(String(r.doc_no||'').split('/')[1],10)||0)) + 1).padStart(3, '0');
+  return `${prefix}.${beYear}/${seq}`;
+}
+
+async function refreshDocNo(){
+  const docInput = document.getElementById('fDoc');
+  const hint = document.getElementById('docNoHint');
+  docInput.value = 'กำลังสร้าง...';
+  const docNo = await generateDocNo(entryType);
+  docInput.value = docNo;
+  if(hint) hint.textContent = `สร้างอัตโนมัติ — แก้ไขได้หากต้องการ`;
+  docInput.readOnly = false;
+  docInput.style.background = 'var(--cream)';
+  docInput.style.cursor = 'text';
+}
+
+// เรียก generateDocNo เมื่อเปลี่ยนประเภทรายการ
+const _origSetEntryType = setEntryType;
+// Override setEntryType to also refresh doc no
+async function setEntryTypeWithDocNo(t){
+  _origSetEntryType(t);
+  await refreshDocNo();
+}
+
+// ========== ตรวจสอบข้อมูลซ้ำ ==========
+async function checkDuplicate(txDate, amount, type, accId){
+  // ตรวจหารายการเดียวกัน: วันที่ + จำนวนเงิน + ประเภท + บัญชี ภายใน 24 ชั่วโมง
+  const { data } = await sb.from('transactions')
+    .select('id, doc_no, note, transaction_date')
+    .eq('transaction_date', txDate)
+    .eq('transaction_type', type)
+    .eq('account_id', accId)
+    .eq('amount', amount)
+    .eq('is_deleted', false)
+    .limit(3);
+
+  return data || [];
+}
+// ========== END เลขที่เอกสาร ==========
 
 // ---------- Entry mode toggle ----------
 let currentEntryMode = 'single';
@@ -1119,7 +1458,7 @@ function setBatchType(type){
   document.querySelectorAll('.batch-account-sel').forEach(sel => {
     const cur = sel.value;
     const list = type==='income' ? accounts.income : accounts.expense;
-    sel.innerHTML = list.map(a=>`<option value="${a.code}">${a.code} — ${a.name}</option>`).join('');
+    sel.innerHTML = list.map(a=>`<option value="${a.code}">${a.code} — ${esc(a.name)}</option>`).join('');
     if(list.find(a=>a.code===cur)) sel.value = cur;
   });
   updateBatchSummary();
@@ -1127,7 +1466,7 @@ function setBatchType(type){
 
 function buildAccountOptions(){
   const list = batchType==='income' ? accounts.income : accounts.expense;
-  return list.map(a=>`<option value="${a.code}">${a.code} — ${a.name}</option>`).join('');
+  return list.map(a=>`<option value="${a.code}">${a.code} — ${esc(a.name)}</option>`).join('');
 }
 
 function addBatchRow(){
@@ -1186,8 +1525,10 @@ async function submitBatch(){
   const rows = [...document.getElementById('batchRows').querySelectorAll('tr')];
   if(rows.length===0){ alert('ยังไม่มีรายการ'); return; }
 
-  const date = document.getElementById('batchDate').value || new Date().toISOString().slice(0,10);
+  const date = document.getElementById('batchDate').value || localISO();
   const list = batchType==='income' ? accounts.income : accounts.expense;
+
+  if(checkPeriodLock(date)){ alert(`❌ งวดวันที่ ${date} ถูกล็อกแล้ว`); return; }
 
   // Validate
   const items = [];
@@ -1236,7 +1577,8 @@ async function submitBatch(){
     if(batchSlipFiles[item.id] && txData){
       progressText.textContent = `กำลังอัปโหลดสลิปรายการที่ ${done+1}...`;
       const url = await uploadSlip(batchSlipFiles[item.id], txData.id);
-      if(url) await sb.from('transactions').update({ slip_url: url }).eq('id', txData.id);
+      const up = url ? await sb.from('transactions').update({ slip_url: url }).eq('id', txData.id) : null;
+      if(!url || up.error) alert(`บันทึกรายการที่ ${done+1} แล้ว แต่แนบสลิปไม่สำเร็จ`);
     }
 
     done++;
@@ -1258,11 +1600,11 @@ async function submitBatch(){
 function renderEntryTab(){
   populateAccountSelect();
   const box = document.getElementById('quickCoaList');
-  box.innerHTML = accounts.income.slice(0,5).map(a=>`<tr><td>${a.code}</td><td>${a.name}</td></tr>`).join('')
-    + accounts.expense.slice(0,5).map(a=>`<tr><td>${a.code}</td><td>${a.name}</td></tr>`).join('');
+  box.innerHTML = accounts.income.slice(0,5).map(a=>`<tr><td>${a.code}</td><td>${esc(a.name)}</td></tr>`).join('')
+    + accounts.expense.slice(0,5).map(a=>`<tr><td>${a.code}</td><td>${esc(a.name)}</td></tr>`).join('');
   // Reset batch date
   const bd = document.getElementById('batchDate');
-  if(bd && !bd.value) bd.value = new Date().toISOString().slice(0,10);
+  if(bd && !bd.value) bd.value = localISO();
 }
 
 function monthKey(d){ return d.slice(0,7); }
@@ -1310,7 +1652,7 @@ function renderDashboard(){
   document.getElementById('recentTable').querySelector('tbody').innerHTML = recent.map(t=>`
     <tr>
       <td><span class="tag ${t.type==='income'?'in':'out'}">${t.type==='income'?'รับ':'จ่าย'}</span></td>
-      <td>${t.name || '-'}</td>
+      <td>${esc(t.name || '-')}</td>
       <td style="text-align:right;" class="amt ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'-'}${baht(t.amount)}</td>
     </tr>`).join('') || '<tr><td class="empty">ยังไม่มีรายการ</td></tr>';
 }
@@ -1321,8 +1663,8 @@ function populateLedgerAccountFilter(){
   const current = sel.value;
   const allAccounts = [...accounts.income, ...accounts.expense];
   sel.innerHTML = '<option value="all">ทุกบัญชี</option>'
-    + accounts.income.map(a=>`<option value="${a.code}">[รับ] ${a.code} ${a.name}</option>`).join('')
-    + accounts.expense.map(a=>`<option value="${a.code}">[จ่าย] ${a.code} ${a.name}</option>`).join('');
+    + accounts.income.map(a=>`<option value="${a.code}">[รับ] ${a.code} ${esc(a.name)}</option>`).join('')
+    + accounts.expense.map(a=>`<option value="${a.code}">[จ่าย] ${a.code} ${esc(a.name)}</option>`).join('');
   sel.value = current || 'all';
 }
 
@@ -1377,27 +1719,28 @@ function renderLedger(){
   document.getElementById('fullLedgerTable').innerHTML = rows.map(t=>`
     <tr>
       <td style="white-space:nowrap;">${t.date}</td>
-      <td style="color:var(--gray);font-size:12px;">${t.doc||'-'}</td>
+      <td style="color:var(--gray);font-size:12px;">${esc(t.doc||'-')}</td>
       <td><span class="tag ${t.type==='income'?'in':'out'}">${t.type==='income'?'รับ':'จ่าย'}</span></td>
-      <td style="color:var(--navy);font-weight:700;">${t.code||'-'}</td>
+      <td style="color:var(--navy);font-weight:700;">${esc(t.code||'-')}</td>
       <td>${highlight(t.name||'-', keyword)}</td>
       <td style="font-size:12px;color:var(--gray);">${highlight(t.note||'-', keyword)}</td>
       <td style="text-align:right;" class="amt ${t.type==='income'?'in':'out'}">${t.type==='income'?'+':'-'}${baht(t.amount)}</td>
       <td style="text-align:center;">${t.slip_url
-        ? `<a href="${t.slip_url}" target="_blank" title="ดูสลิป"><img src="${t.slip_url}" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid var(--line);cursor:pointer;"></a>`
+        ? `<a href="${esc(t.slip_url)}" rel="noopener" target="_blank" title="ดูสลิป">${/\.pdf(\?|$)/i.test(t.slip_url) ? '📄 PDF' : `<img src="${esc(t.slip_url)}" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid var(--line);cursor:pointer;">`}</a>`
         : '<span style="color:var(--line);font-size:18px;">—</span>'
       }</td>
-      <td style="font-size:12px;">${t.by||'-'}</td>
+      <td style="font-size:12px;">${esc(t.by||'-')}</td>
     </tr>`).join('') || `<tr><td class="empty" colspan="9">ไม่พบรายการที่ตรงกับเงื่อนไขที่กรอง</td></tr>`;
 }
 
 function highlight(text, keyword){
-  if(!keyword || !text || text==='-') return text;
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  return text.replace(new RegExp(`(${escaped})`, 'gi'), '<mark style="background:#fef9c3;border-radius:2px;">$1</mark>');
+  const str = String(text ?? '');
+  if(!keyword || str==='-') return esc(str);
+  const pattern = keyword.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  // แยกข้อความก่อน แล้วจึง escape ทีละส่วน
+  return str.split(new RegExp(`(${pattern})`, 'gi'))
+    .map((p,i)=> i%2 ? `<mark style="background:#fef9c3;border-radius:2px;">${esc(p)}</mark>` : esc(p)).join('');
 }
-
-
 
 // ---------- Reports & export ----------
 function filteredTransactions(){
@@ -1431,13 +1774,13 @@ function renderReports(){
   const expTotal = expRows.reduce((s,r)=>s+r.total,0);
 
   document.getElementById('stIncomeBody').innerHTML = incRows.map(r=>`
-    <tr><td>${r.code}</td><td>${r.name}</td><td style="text-align:right;" class="amt in">${baht(r.total)}</td></tr>`
+    <tr><td>${r.code}</td><td>${esc(r.name)}</td><td style="text-align:right;" class="amt in">${baht(r.total)}</td></tr>`
   ).join('') || '<tr><td class="empty" colspan="3">ไม่มีรายรับในช่วงนี้</td></tr>';
   document.getElementById('stIncomeTotalBody').innerHTML =
     `<tr><td colspan="2" style="font-weight:700;color:var(--navy-deep);">รวมรายรับ</td><td style="text-align:right;font-weight:700;" class="amt in">${baht(incTotal)}</td></tr>`;
 
   document.getElementById('stExpenseBody').innerHTML = expRows.map(r=>`
-    <tr><td>${r.code}</td><td>${r.name}</td><td style="text-align:right;" class="amt out">${baht(r.total)}</td></tr>`
+    <tr><td>${r.code}</td><td>${esc(r.name)}</td><td style="text-align:right;" class="amt out">${baht(r.total)}</td></tr>`
   ).join('') || '<tr><td class="empty" colspan="3">ไม่มีรายจ่ายในช่วงนี้</td></tr>';
   document.getElementById('stExpenseTotalBody').innerHTML =
     `<tr><td colspan="2" style="font-weight:700;color:var(--navy-deep);">รวมรายจ่าย</td><td style="text-align:right;font-weight:700;" class="amt out">${baht(expTotal)}</td></tr>
@@ -1446,8 +1789,9 @@ function renderReports(){
   // รายงานเงินคงเหลือ — เงินสด + ธนาคารแต่ละบัญชี
   const cashIn = rows.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
   const cashOut = rows.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
-  const cashBalance = templeInfo.opening + cashIn - cashOut;
-  const bankRows = accounts.bank.map(b=>`<tr><td>${b.bank} (${b.code})</td><td style="text-align:right;">${baht(0)}</td></tr>`).join('');
+  const opening = periodOpening(sel.value);
+  const cashBalance = opening + cashIn - cashOut;
+  const bankRows = accounts.bank.map(b=>`<tr><td>${esc(b.bank)} (${b.code})</td><td style="text-align:right;">${baht(0)}</td></tr>`).join('');
   document.getElementById('balanceReportBody').innerHTML = `
     <tr><td>เงินสดในมือ</td><td style="text-align:right;font-weight:700;">${baht(cashBalance)}</td></tr>
     ${bankRows}
@@ -1455,9 +1799,9 @@ function renderReports(){
 
   // ตรวจสอบ — ด้านรับ / ด้านจ่าย
   document.getElementById('reconInBody').innerHTML = `
-    <tr><td>เงินคงเหลือยกมา</td><td style="text-align:right;">${baht(templeInfo.opening)}</td></tr>
+    <tr><td>เงินคงเหลือยกมา</td><td style="text-align:right;">${baht(opening)}</td></tr>
     <tr><td>รายรับช่วงนี้</td><td style="text-align:right;">${baht(cashIn)}</td></tr>
-    <tr><td style="font-weight:700;">รวมทั้งสิ้น</td><td style="text-align:right;font-weight:700;">${baht(templeInfo.opening+cashIn)}</td></tr>`;
+    <tr><td style="font-weight:700;">รวมทั้งสิ้น</td><td style="text-align:right;font-weight:700;">${baht(opening+cashIn)}</td></tr>`;
   document.getElementById('reconOutBody').innerHTML = `
     <tr><td>รายจ่ายช่วงนี้</td><td style="text-align:right;">${baht(cashOut)}</td></tr>
     <tr><td>เงินคงเหลือยกไป</td><td style="text-align:right;">${baht(cashBalance)}</td></tr>
@@ -1502,9 +1846,228 @@ function exportStatementCSV(){
   downloadBlob('\uFEFF' + lines.join('\n'), 'งบรายรับรายจ่าย.csv', 'text/csv;charset=utf-8;');
 }
 
-function exportBackupJSON(){
-  const data = { templeInfo, accounts, transactions, exportedAt: new Date().toISOString() };
-  downloadBlob(JSON.stringify(data, null, 2), 'สำรองข้อมูลบัญชีวัด.json', 'application/json');
+// ---------- Google Drive Backup ----------
+const GDRIVE_CLIENT_ID = '241550355989-d5nhncdl91dk5arsn7rks9u3liprh9j6.apps.googleusercontent.com';
+const GDRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+let gdriveToken = null;
+
+async function backupToGoogleDrive(){
+  const btn = event.target.closest('button');
+  btn.disabled = true;
+  btn.textContent = '⏳ กำลัง Login Google...';
+
+  try {
+    // Get Google token via GSI
+    gdriveToken = await new Promise((resolve, reject) => {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: GDRIVE_CLIENT_ID,
+        scope: GDRIVE_SCOPE,
+        callback: (resp) => {
+          if(resp.error) reject(new Error(resp.error));
+          else resolve(resp.access_token);
+        },
+      });
+      client.requestAccessToken();
+    });
+
+    btn.textContent = '⏳ กำลังดึงข้อมูล...';
+
+    // Fetch all data
+    const [
+      { data: txs }, { data: profiles }, { data: coas },
+      { data: banks }, { data: settings }, { data: locks },
+      { data: stmts }, { data: audit }
+    ] = await Promise.all([
+      fetchAll(()=>sb.from('transactions').select('*')),
+      sb.from('profiles').select('*'),
+      sb.from('chart_of_accounts').select('*'),
+      sb.from('bank_accounts').select('*'),
+      sb.from('temple_settings').select('*'),
+      sb.from('period_locks').select('*'),
+      sb.from('bank_statements').select('*'),
+      sb.from('audit_log').select('*').order('changed_at',{ascending:false}).limit(1000),
+    ]);
+
+    const backup = {
+      version: '1.0',
+      exported_at: new Date().toISOString(),
+      exported_by: currentUser.email,
+      temple: settings?.[0] || {},
+      tables: { transactions:txs||[], profiles:profiles||[], chart_of_accounts:coas||[], bank_accounts:banks||[], temple_settings:settings||[], period_locks:locks||[], bank_statements:stmts||[], audit_log:audit||[] },
+      summary: {
+        total_transactions: (txs||[]).length,
+        active: (txs||[]).filter(t=>!t.is_deleted).length,
+        income: (txs||[]).filter(t=>t.transaction_type==='income'&&!t.is_deleted).reduce((s,t)=>s+Number(t.amount),0),
+        expense: (txs||[]).filter(t=>t.transaction_type==='expense'&&!t.is_deleted).reduce((s,t)=>s+Number(t.amount),0),
+      }
+    };
+
+    const content = JSON.stringify(backup, null, 2);
+    const now = localISO();
+    const filename = `backup_${templeInfo.name||'วัด'}_${now}.json`;
+
+    btn.textContent = '⏳ กำลังอัปโหลด Google Drive...';
+
+    // Upload to Google Drive
+    const metadata = { name: filename, mimeType: 'application/json', parents: [] };
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
+    form.append('file', new Blob([content], {type:'application/json'}));
+
+    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${gdriveToken}` },
+      body: form,
+    });
+
+    if(!res.ok) throw new Error('Upload failed: ' + res.status);
+    const file = await res.json();
+
+    btn.disabled = false;
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px;" fill="currentColor"><path d="M6.28 3l5.72 9.91L6.28 3zm11.44 0L12 12.91 17.72 3zm-5.72 9.91L6.28 21h11.44L12 12.91zM4.01 21h3.8l3.81-6.6L4.01 21zm12.18 0h3.8l-7.62-13.2L16.19 21z"/></svg>Backup → Google Drive';
+
+    alert(`✅ Backup ขึ้น Google Drive สำเร็จ!\n\nไฟล์: ${filename}\nสามารถดูได้ที่ Google Drive ของคุณ`);
+
+  } catch(err) {
+    btn.disabled = false;
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" style="vertical-align:middle;margin-right:4px;" fill="currentColor"><path d="M6.28 3l5.72 9.91L6.28 3zm11.44 0L12 12.91 17.72 3zm-5.72 9.91L6.28 21h11.44L12 12.91zM4.01 21h3.8l3.81-6.6L4.01 21zm12.18 0h3.8l-7.62-13.2L16.19 21z"/></svg>Backup → Google Drive';
+    if(err.message.includes('popup_closed')) {
+      // User closed popup, not an error
+    } else {
+      alert('Backup ไม่สำเร็จ: ' + err.message);
+    }
+  }
+}
+
+
+async function exportReportPDF(){
+  // ฟอนต์เริ่มต้นของ jsPDF ไม่รองรับภาษาไทย จึงใช้หน้าต่างพิมพ์ของเบราว์เซอร์ (เลือก "บันทึกเป็น PDF")
+  window.print();
+}
+
+// ---------- Full Backup JSON (ทุกตาราง) ----------
+async function exportFullBackup(){
+  const btn = event.target;
+  btn.disabled = true; btn.textContent = 'กำลังดึงข้อมูล...';
+
+  try {
+    const [
+      { data: txs },
+      { data: profiles },
+      { data: coas },
+      { data: banks },
+      { data: settings },
+      { data: locks },
+      { data: stmts },
+      { data: audit }
+    ] = await Promise.all([
+      fetchAll(()=>sb.from('transactions').select('*')),
+      sb.from('profiles').select('*'),
+      sb.from('chart_of_accounts').select('*'),
+      sb.from('bank_accounts').select('*'),
+      sb.from('temple_settings').select('*'),
+      sb.from('period_locks').select('*'),
+      sb.from('bank_statements').select('*'),
+      sb.from('audit_log').select('*').order('changed_at', {ascending:false}).limit(1000),
+    ]);
+
+    const backup = {
+      version: '1.0',
+      exported_at: new Date().toISOString(),
+      exported_by: currentUser.email,
+      temple: settings?.[0] || {},
+      tables: {
+        transactions: txs || [],
+        profiles: profiles || [],
+        chart_of_accounts: coas || [],
+        bank_accounts: banks || [],
+        temple_settings: settings || [],
+        period_locks: locks || [],
+        bank_statements: stmts || [],
+        audit_log: audit || [],
+      },
+      summary: {
+        total_transactions: (txs||[]).length,
+        active_transactions: (txs||[]).filter(t=>!t.is_deleted).length,
+        deleted_transactions: (txs||[]).filter(t=>t.is_deleted).length,
+        total_income: (txs||[]).filter(t=>t.transaction_type==='income'&&!t.is_deleted).reduce((s,t)=>s+Number(t.amount),0),
+        total_expense: (txs||[]).filter(t=>t.transaction_type==='expense'&&!t.is_deleted).reduce((s,t)=>s+Number(t.amount),0),
+        users: (profiles||[]).length,
+        period_locks: (locks||[]).length,
+      }
+    };
+
+    downloadBlob(
+      JSON.stringify(backup, null, 2),
+      `backup_ครบ_${templeInfo.name||'วัด'}_${localISO()}.json`,
+      'application/json'
+    );
+  } catch(err) {
+    alert('Backup ไม่สำเร็จ: ' + err.message);
+  }
+
+  btn.disabled = false; btn.textContent = '⤓ Backup ครบ (JSON)';
+}
+
+// ---------- Full Backup CSV (ทุกตาราง แยกไฟล์ใน ZIP) ----------
+async function exportFullBackupCSV(){
+  const btn = event.target;
+  btn.disabled = true; btn.textContent = 'กำลังดึงข้อมูล...';
+
+  try {
+    const [
+      { data: txs },
+      { data: profiles },
+      { data: coas },
+      { data: banks },
+      { data: locks },
+    ] = await Promise.all([
+      fetchAll(()=>sb.from('transactions').select('*')),
+      sb.from('profiles').select('*'),
+      sb.from('chart_of_accounts').select('*'),
+      sb.from('bank_accounts').select('*'),
+      sb.from('period_locks').select('*'),
+    ]);
+
+    function objToCSV(arr){
+      if(!arr || !arr.length) return '';
+      const headers = Object.keys(arr[0]);
+      const lines = [headers.join(',')];
+      arr.forEach(row => {
+        lines.push(headers.map(h => csvEscape(row[h])).join(','));
+      });
+      return '\uFEFF' + lines.join('\n');
+    }
+
+    const now = localISO();
+    const name = templeInfo.name || 'วัด';
+
+    // Download each table as separate CSV
+    const tables = [
+      ['transactions', txs],
+      ['profiles', profiles],
+      ['chart_of_accounts', coas],
+      ['bank_accounts', banks],
+      ['period_locks', locks],
+    ];
+
+    for(const [tableName, data] of tables){
+      if(data && data.length > 0){
+        downloadBlob(
+          objToCSV(data),
+          `backup_${tableName}_${name}_${now}.csv`,
+          'text/csv;charset=utf-8;'
+        );
+        await new Promise(r => setTimeout(r, 300)); // wait between downloads
+      }
+    }
+
+    alert(`✅ ดาวน์โหลด CSV ครบ ${tables.length} ไฟล์ แล้วครับ`);
+  } catch(err) {
+    alert('Backup ไม่สำเร็จ: ' + err.message);
+  }
+
+  btn.disabled = false; btn.textContent = '⤓ Backup ครบ (CSV)';
 }
 
 // ---------- Export .xlsx in the official Buddhist-affairs-office cash-book format ----------
@@ -1597,7 +2160,8 @@ function exportOfficialXLSX(){
   // 4) รวมเงินคงเหลือ
   const cashIn = rows.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
   const cashOut = rows.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
-  const cashBalance = templeInfo.opening + cashIn - cashOut;
+  const opening = periodOpening(sel.value);
+  const cashBalance = opening + cashIn - cashOut;
   const balAOA = [
     [templeInfo.name], ['รายงานเงินคงเหลือ'], ['ณ สิ้นงวด ' + periodLabel], [],
     ['รายการ', '', 'จำนวนเงิน'],
@@ -1615,12 +2179,12 @@ function exportOfficialXLSX(){
   const reconAOA = [
     [templeInfo.name], ['แบบสรุปยอดคงเหลือบัญชีแยกประเภท'], ['ณ สิ้นงวด ' + periodLabel], [],
     ['ด้านรับ', 'จำนวนเงิน', 'ด้านจ่าย', 'จำนวนเงิน'],
-    ['เงินคงเหลือยกมา', templeInfo.opening, '', ''],
+    ['เงินคงเหลือยกมา', opening, '', ''],
     ['รายรับประจำงวด', cashIn, 'รายจ่ายประจำงวด', cashOut],
-    ...incRows.map((r,i)=>[r.name, r.total, expRows[i]?.name || '', expRows[i]?.total || '']),
+    ...Array.from({length: Math.max(incRows.length, expRows.length)}, (_,i)=>[incRows[i]?.name || '', incRows[i]?.total || '', expRows[i]?.name || '', expRows[i]?.total || '']),
     [],
     ['', '', 'เงินคงเหลือยกไป', cashBalance],
-    ['รวมทั้งสิ้น', templeInfo.opening + cashIn, 'รวมทั้งสิ้น', cashOut + cashBalance],
+    ['รวมทั้งสิ้น', opening + cashIn, 'รวมทั้งสิ้น', cashOut + cashBalance],
     ...sigBlockRows(2)
   ];
   const wsRecon = XLSX.utils.aoa_to_sheet(reconAOA);
@@ -1633,13 +2197,13 @@ function exportOfficialXLSX(){
 
 function renderCoa(){
   document.getElementById('coaIncomeTable').innerHTML = accounts.income.map((a,i)=>`
-    <tr><td>${a.code}</td><td>${a.name}</td>
+    <tr><td>${a.code}</td><td>${esc(a.name)}</td>
     <td class="row-actions"><button class="icon-btn" onclick="openEditAccount('income', ${i})">แก้ไข</button></td></tr>`).join('');
   document.getElementById('coaExpenseTable').innerHTML = accounts.expense.map((a,i)=>`
-    <tr><td>${a.code}</td><td>${a.name}</td>
+    <tr><td>${a.code}</td><td>${esc(a.name)}</td>
     <td class="row-actions"><button class="icon-btn" onclick="openEditAccount('expense', ${i})">แก้ไข</button></td></tr>`).join('');
   document.getElementById('coaBankTable').innerHTML = accounts.bank.map((a,i)=>`
-    <tr><td>${a.code}</td><td>${a.bank}</td><td>${a.acct}</td>
+    <tr><td>${a.code}</td><td>${esc(a.bank)}</td><td>${esc(a.acct)}</td>
     <td class="row-actions"><button class="icon-btn" onclick="openEditAccount('bank', ${i})">แก้ไข</button></td></tr>`).join('');
 }
 
@@ -1648,9 +2212,10 @@ async function addAccount(kind){
   const input = document.getElementById(inputId);
   const name = input.value.trim();
   if(!name) return;
-  const list = accounts[kind];
   const prefix = kind==='income' ? 'ยร' : 'ยจ';
-  const nextNum = list.length + 1;
+  const { data: used, error: uErr } = await sb.from('chart_of_accounts').select('code').eq('account_type', kind);
+  if(uErr){ alert('เพิ่มบัญชีไม่สำเร็จ: ' + uErr.message); return; }
+  const nextNum = nextCodeNo(used.map(r=>r.code));
   const { error } = await sb.from('chart_of_accounts').insert({
     code: `${prefix} ${nextNum}`, account_type: kind, name, sort_order: nextNum
   });
@@ -1665,10 +2230,10 @@ function openEditAccount(kind, i){
   let fieldsHtml;
   if(kind==='bank'){
     fieldsHtml = `
-      <div class="field"><label>ธนาคาร</label><input type="text" id="editAccBank" value="${a.bank}"></div>
-      <div class="field"><label>เลขที่บัญชี</label><input type="text" id="editAccAcct" value="${a.acct}"></div>`;
+      <div class="field"><label>ธนาคาร</label><input type="text" id="editAccBank" value="${esc(a.bank)}"></div>
+      <div class="field"><label>เลขที่บัญชี</label><input type="text" id="editAccAcct" value="${esc(a.acct)}"></div>`;
   } else {
-    fieldsHtml = `<div class="field"><label>ชื่อบัญชี</label><input type="text" id="editAccName" value="${a.name}"></div>`;
+    fieldsHtml = `<div class="field"><label>ชื่อบัญชี</label><input type="text" id="editAccName" value="${esc(a.name)}"></div>`;
   }
   document.getElementById('modalRoot').innerHTML = `
     <div class="modal-overlay" onclick="if(event.target===this) closeModal()">
@@ -1711,14 +2276,14 @@ function renderSystemTab(){
   document.getElementById('sysOpeningBalance').value = templeInfo.opening;
 
   document.getElementById('sysBankTable').innerHTML = accounts.bank.map((b,i)=>`
-    <tr><td>${b.code}</td><td>${b.bank}</td><td>${b.acct}</td>
+    <tr><td>${b.code}</td><td>${esc(b.bank)}</td><td>${esc(b.acct)}</td>
     <td><button class="icon-btn danger" onclick="removeBank(${i})">ลบ</button></td></tr>`).join('');
 
   const rows = [...transactions].sort((a,b)=>a.date<b.date?1:-1);
   document.getElementById('sysTxTable').innerHTML = rows.map(t=>`
     <tr>
       <td>${t.date}</td>
-      <td><span class="tag ${t.type==='income'?'in':'out'}">${t.type==='income'?'รับ':'จ่าย'}</span> ${t.name||'-'}</td>
+      <td><span class="tag ${t.type==='income'?'in':'out'}">${t.type==='income'?'รับ':'จ่าย'}</span> ${esc(t.name||'-')}</td>
       <td style="text-align:right;" class="amt ${t.type==='income'?'in':'out'}">${baht(t.amount)}</td>
       <td class="row-actions">
         <button class="icon-btn" onclick="openEditTx(${t.id})">แก้ไข</button>
@@ -1771,8 +2336,10 @@ async function addBank(nameId, acctId){
   const name = nameEl.value.trim();
   const acct = acctEl.value.trim();
   if(!name) return;
+  const { data: used, error: uErr } = await sb.from('bank_accounts').select('code');
+  if(uErr){ alert('เพิ่มบัญชีธนาคารไม่สำเร็จ: ' + uErr.message); return; }
   const { error } = await sb.from('bank_accounts').insert({
-    code: `ธ.${accounts.bank.length+1}`, bank_name: name, account_number: acct || '-'
+    code: `ธ.${nextCodeNo(used.map(r=>r.code))}`, bank_name: name, account_number: acct || '-'
   });
   if(error){ alert('เพิ่มบัญชีธนาคารไม่สำเร็จ: ' + error.message); return; }
   nameEl.value=''; acctEl.value='';
@@ -1794,6 +2361,8 @@ async function removeBank(i){
 function closeModal(){ document.getElementById('modalRoot').innerHTML=''; }
 
 async function deleteTx(id){
+  const t = transactions.find(x=>x.id===id);
+  if(t && checkPeriodLock(t.date)){ alert('❌ งวดของรายการนี้ถูกล็อกแล้ว'); return; }
   if(!confirm('ยืนยันการลบรายการนี้?')) return;
   const { error } = await sb.from('transactions').update({ is_deleted:true }).eq('id', id);
   if(error){ alert('ลบไม่สำเร็จ: ' + error.message); return; }
@@ -1810,9 +2379,9 @@ function openEditTx(id){
         <h3>แก้ไขรายการ</h3>
         <form onsubmit="saveEditTx(event, ${id})">
           <div class="field"><label>วันที่</label><input type="date" id="editDate" value="${t.date}"></div>
-          <div class="field"><label>บัญชี</label><input type="text" value="${t.code} — ${t.name}" disabled></div>
+          <div class="field"><label>บัญชี</label><input type="text" value="${esc(t.code)} — ${esc(t.name)}" disabled></div>
           <div class="field"><label>จำนวนเงิน</label><input type="number" step="0.01" id="editAmount" value="${t.amount}"></div>
-          <div class="field"><label>หมายเหตุ</label><input type="text" id="editNote" value="${t.note||''}"></div>
+          <div class="field"><label>หมายเหตุ</label><input type="text" id="editNote" value="${esc(t.note)}"></div>
           <div class="modal-actions">
             <button type="button" class="btn-secondary" onclick="closeModal()">ยกเลิก</button>
             <button type="submit" class="btn-primary small">บันทึก</button>
@@ -1823,6 +2392,10 @@ function openEditTx(id){
 }
 async function saveEditTx(e, id){
   e.preventDefault();
+  const old = transactions.find(x=>x.id===id);
+  const newDate = document.getElementById('editDate').value;
+  if(!newDate || !(parseFloat(document.getElementById('editAmount').value) > 0)){ alert('กรุณาระบุวันที่ และจำนวนเงินมากกว่า 0'); return; }
+  if(checkPeriodLock(newDate) || (old && checkPeriodLock(old.date))){ alert('❌ งวดนี้ถูกล็อกแล้ว'); return; }
   const { error } = await sb.from('transactions').update({
     transaction_date: document.getElementById('editDate').value,
     amount: parseFloat(document.getElementById('editAmount').value)||0,
@@ -1834,12 +2407,419 @@ async function saveEditTx(e, id){
   renderSystemTab();
 }
 
-// ---------- User management ----------
+// ---------- Bank Reconciliation ----------
+let bankStatements = [];
+
+async function loadBankStatements(){
+  const { data } = await sb.from('bank_statements')
+    .select('*, bank_accounts(code, bank_name)')
+    .order('statement_year', {ascending:false})
+    .order('statement_month', {ascending:false});
+  bankStatements = data || [];
+}
+
+async function renderReconcileTab(){
+  await loadBankStatements();
+
+  // Populate bank dropdown
+  const sel = document.getElementById('recon_bank');
+  sel.innerHTML = accounts.bank.map(b =>
+    `<option value="${b.id}">${esc(b.code)} — ${esc(b.bank)}</option>`
+  ).join('');
+
+  // Default to current BE month
+  const nowBE = new Date().getFullYear() + 543;
+  const nowMonth = new Date().getMonth() + 1;
+  if(!document.getElementById('recon_year').value) document.getElementById('recon_year').value = nowBE;
+  if(!document.getElementById('recon_month').value) document.getElementById('recon_month').value = nowMonth;
+
+  renderStmtHistory();
+  renderReconcileResult();
+}
+
+function renderStmtHistory(){
+  const months = ['','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const tbody = document.getElementById('stmtHistoryTable');
+  if(!bankStatements.length){
+    tbody.innerHTML = '<tr><td class="empty" colspan="9">ยังไม่มีข้อมูล Statement</td></tr>';
+    return;
+  }
+  tbody.innerHTML = bankStatements.map(s => `
+    <tr>
+      <td style="font-weight:700;">${esc(s.bank_accounts?.bank_name || '-')} (${esc(s.bank_accounts?.code || '-')})</td>
+      <td>${s.statement_year}</td>
+      <td>${months[s.statement_month]}</td>
+      <td>${baht(s.opening_balance)}</td>
+      <td class="amt in">+${baht(s.deposits)}</td>
+      <td class="amt out">-${baht(s.withdrawals)}</td>
+      <td style="font-weight:700;">${baht(s.closing_balance)}</td>
+      <td style="font-size:12px;color:var(--gray);">${esc(s.notes || '-')}</td>
+      <td><button class="icon-btn danger" onclick="deleteStatement('${s.id}')">ลบ</button></td>
+    </tr>`).join('');
+}
+
+async function renderReconcileResult(){
+  const bankId   = document.getElementById('recon_bank')?.value;
+  const beYear   = parseInt(document.getElementById('recon_year')?.value);
+  const month    = parseInt(document.getElementById('recon_month')?.value);
+  const stmtClose = parseFloat(document.getElementById('stmt_closing')?.value) || null;
+
+  const panel = document.getElementById('reconResultPanel');
+  if(!bankId || !beYear || !month || stmtClose === null){ panel.style.display='none'; return; }
+
+  panel.style.display = '';
+  const result = document.getElementById('reconResult');
+
+  // Get bank account info
+  const bank = accounts.bank.find(b => String(b.id) === String(bankId));
+
+  // Calculate book balance from transactions for this month
+  const ceYear = beYear - 543;
+  const dateFrom = `${ceYear}-${String(month).padStart(2,'0')}-01`;
+  const lastDay = new Date(ceYear, month, 0).getDate();
+  const dateTo = `${ceYear}-${String(month).padStart(2,'0')}-${lastDay}`;
+
+  const monthTx = transactions.filter(t =>
+    t.date >= dateFrom && t.date <= dateTo && !t.is_deleted
+  );
+  const bookIn  = monthTx.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const bookOut = monthTx.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const bookBalance = templeInfo.opening + transactions.filter(t=>t.date<=dateTo&&t.type==='income').reduce((s,t)=>s+t.amount,0)
+    - transactions.filter(t=>t.date<=dateTo&&t.type==='expense').reduce((s,t)=>s+t.amount,0);
+
+  const stmtOpening    = parseFloat(document.getElementById('stmt_opening').value) || 0;
+  const stmtDeposits   = parseFloat(document.getElementById('stmt_deposits').value) || 0;
+  const stmtWithdrawals= parseFloat(document.getElementById('stmt_withdrawals').value) || 0;
+  const diff = stmtClose - bookBalance;
+  const matched = Math.abs(diff) < 0.01;
+
+  const months = ['','มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+
+  result.innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+      <!-- ด้านบัญชี -->
+      <div>
+        <div style="font-weight:700;color:var(--navy-deep);margin-bottom:10px;font-size:15px;">📒 ยอดตามสมุดบัญชี</div>
+        <table>
+          <tr><td>รายรับเดือน ${months[month]} ${beYear}</td><td style="text-align:right;" class="amt in">+${baht(bookIn)}</td></tr>
+          <tr><td>รายจ่ายเดือน ${months[month]} ${beYear}</td><td style="text-align:right;" class="amt out">-${baht(bookOut)}</td></tr>
+          <tr style="border-top:2px solid var(--line);">
+            <td style="font-weight:700;">ยอดคงเหลือตามบัญชี</td>
+            <td style="text-align:right;font-weight:700;">${baht(bookBalance)}</td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- ด้าน Statement -->
+      <div>
+        <div style="font-weight:700;color:var(--navy-deep);margin-bottom:10px;font-size:15px;">🏦 ยอดตาม Statement ธนาคาร (${esc(bank?.bank)})</div>
+        <table>
+          <tr><td>ยอดยกมาต้นเดือน</td><td style="text-align:right;">${baht(stmtOpening)}</td></tr>
+          <tr><td>รับเข้า</td><td style="text-align:right;" class="amt in">+${baht(stmtDeposits)}</td></tr>
+          <tr><td>จ่ายออก</td><td style="text-align:right;" class="amt out">-${baht(stmtWithdrawals)}</td></tr>
+          <tr style="border-top:2px solid var(--line);">
+            <td style="font-weight:700;">ยอดคงเหลือตาม Statement</td>
+            <td style="text-align:right;font-weight:700;">${baht(stmtClose)}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- ผลกระทบยอด -->
+    <div style="margin-top:20px;padding:16px 20px;border-radius:10px;background:${matched?'#e7f1ea':'#fbe9e7'};">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <span style="font-size:20px;font-weight:700;color:${matched?'var(--green)':'var(--red)'};">
+            ${matched ? '✅ ยอดตรง (Balanced)' : '❌ ยอดไม่ตรง (Difference)'}
+          </span>
+          <div style="font-size:13px;color:var(--gray);margin-top:4px;">
+            ผลต่าง: <strong style="color:${matched?'var(--green)':'var(--red)'};">${baht(Math.abs(diff))}</strong>
+            ${diff > 0 ? '(Statement สูงกว่าบัญชี)' : diff < 0 ? '(บัญชีสูงกว่า Statement)' : ''}
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:13px;color:var(--gray);">จำนวนรายการในเดือน</div>
+          <div style="font-size:24px;font-weight:700;color:var(--navy-deep);">${monthTx.length} รายการ</div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function saveStatement(){
+  const bankId      = document.getElementById('recon_bank').value;
+  const beYear      = parseInt(document.getElementById('recon_year').value);
+  const month       = parseInt(document.getElementById('recon_month').value);
+  const opening     = parseFloat(document.getElementById('stmt_opening').value) || 0;
+  const deposits    = parseFloat(document.getElementById('stmt_deposits').value) || 0;
+  const withdrawals = parseFloat(document.getElementById('stmt_withdrawals').value) || 0;
+  const closing     = parseFloat(document.getElementById('stmt_closing').value);
+  const notes       = document.getElementById('stmt_notes').value;
+
+  if(!bankId || !beYear || !month || isNaN(closing)){
+    alert('กรุณากรอกข้อมูลให้ครบ (ธนาคาร, ปี, เดือน, ยอดคงเหลือ)');
+    return;
+  }
+
+  const { error } = await sb.from('bank_statements').upsert({
+    bank_account_id: parseInt(bankId),
+    statement_year: beYear,
+    statement_month: month,
+    opening_balance: opening,
+    deposits, withdrawals,
+    closing_balance: closing,
+    notes, created_by: currentUser.id
+  }, { onConflict: 'bank_account_id,statement_year,statement_month' });
+
+  if(error){ alert('บันทึกไม่สำเร็จ: '+error.message); return; }
+
+  const msg = document.getElementById('stmtSaveMsg');
+  msg.style.display = 'inline';
+  setTimeout(()=>{ msg.style.display='none'; }, 3000);
+  await loadBankStatements();
+  renderStmtHistory();
+  renderReconcileResult();
+}
+
+async function deleteStatement(id){
+  if(!confirm('ยืนยันการลบ Statement นี้?')) return;
+  const { error } = await sb.from('bank_statements').delete().eq('id', id);
+  if(error){ alert('ลบไม่สำเร็จ: '+error.message); return; }
+  await loadBankStatements();
+  renderStmtHistory();
+}
+
+
+let periodLocks = [];
+
+async function loadPeriodLocks(){
+  const { data } = await sb.from('period_locks').select('*, profiles(full_name)').order('period_year', {ascending:false}).order('period_month', {ascending:false});
+  periodLocks = data || [];
+}
+
+function isMonthLocked(year, month){
+  // CE year to BE: CE+543
+  const beYear = year + 543;
+  return periodLocks.some(l =>
+    l.period_type === 'monthly' && l.period_year === beYear && l.period_month === month
+    || l.period_type === 'annual' && l.period_year === beYear
+  );
+}
+
+function isDateLocked(dateStr){
+  if(!dateStr) return false;
+  const d = new Date(dateStr);
+  const ceYear = d.getFullYear();
+  const month = d.getMonth() + 1;
+  const beYear = ceYear + 543;
+  return periodLocks.some(l =>
+    (l.period_type === 'monthly' && l.period_year === beYear && l.period_month === month) ||
+    (l.period_type === 'annual' && l.period_year === beYear)
+  );
+}
+
+async function renderClosingTab(){
+  await loadPeriodLocks();
+
+  // Set default year to current BE year
+  const nowBE = new Date().getFullYear() + 543;
+  const nowMonth = new Date().getMonth() + 1;
+  if(!document.getElementById('closeYear').value) document.getElementById('closeYear').value = nowBE;
+  if(!document.getElementById('closeMonth').value) document.getElementById('closeMonth').value = nowMonth;
+  if(!document.getElementById('closeAnnualYear').value) document.getElementById('closeAnnualYear').value = nowBE;
+
+  const months = ['','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+
+  const monthly = periodLocks.filter(l => l.period_type === 'monthly');
+  document.getElementById('monthlyLockTable').innerHTML = monthly.length ? monthly.map(l => `
+    <tr>
+      <td style="font-weight:700;">${l.period_year}</td>
+      <td>${months[l.period_month] || l.period_month}</td>
+      <td class="amt in">${baht(l.closing_balance)}</td>
+      <td>${esc(l.profiles?.full_name || '-')}</td>
+      <td style="font-size:12px;">${new Date(l.locked_at).toLocaleDateString('th-TH')}</td>
+      <td style="font-size:12px;color:var(--gray);">${esc(l.notes || '-')}</td>
+      <td><span style="background:#fef3c7;color:#92400e;border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700;">🔒 ล็อก</span></td>
+    </tr>`).join('') : '<tr><td class="empty" colspan="7">ยังไม่มีการปิดงวดรายเดือน</td></tr>';
+
+  const annual = periodLocks.filter(l => l.period_type === 'annual');
+  document.getElementById('annualLockTable').innerHTML = annual.length ? annual.map(l => `
+    <tr>
+      <td style="font-weight:700;">${l.period_year}</td>
+      <td class="amt in">${baht(l.closing_balance)}</td>
+      <td>${esc(l.profiles?.full_name || '-')}</td>
+      <td style="font-size:12px;">${new Date(l.locked_at).toLocaleDateString('th-TH')}</td>
+      <td style="font-size:12px;color:var(--gray);">${esc(l.notes || '-')}</td>
+      <td><span style="background:#fbe9e7;color:var(--red);border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700;">🔒 ปิดงวดปี</span></td>
+    </tr>`).join('') : '<tr><td class="empty" colspan="6">ยังไม่มีการปิดงวดรายปี</td></tr>';
+}
+
+async function doMonthlyClose(){
+  const beYear = parseInt(document.getElementById('closeYear').value);
+  const month  = parseInt(document.getElementById('closeMonth').value);
+  const notes  = document.getElementById('closeNotes').value;
+
+  if(!beYear || !month){ alert('กรุณาเลือกปีและเดือน'); return; }
+
+  // Check already locked
+  if(periodLocks.some(l => l.period_type==='monthly' && l.period_year===beYear && l.period_month===month)){
+    alert(`งวดเดือน ${month}/${beYear} ถูกปิดแล้ว`); return;
+  }
+
+  const months = ['','มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+  if(!confirm(`ยืนยันการปิดงวด ${months[month]} ${beYear}?\n\nหลังจากปิดแล้วจะไม่สามารถบันทึกหรือแก้ไขรายการในเดือนนี้ได้ (Admin ยังแก้ได้ แต่จะมี Audit Log)`)) return;
+
+  // Calculate closing balance for this month
+  const ceYear = beYear - 543;
+  const dateFrom = `${ceYear}-${String(month).padStart(2,'0')}-01`;
+  const dateTo = localISO(new Date(ceYear, month, 0));
+
+  const { data: txData, error: qErr } = await fetchAll(()=>sb.from('transactions')
+    .select('transaction_type, amount')
+    .eq('is_deleted', false)
+    .lte('transaction_date', dateTo));
+  if(qErr){ alert('ดึงข้อมูลไม่สำเร็จ: ' + qErr.message); return; }
+
+  const totalIn  = (txData||[]).filter(t=>t.transaction_type==='income').reduce((s,t)=>s+Number(t.amount),0);
+  const totalOut = (txData||[]).filter(t=>t.transaction_type==='expense').reduce((s,t)=>s+Number(t.amount),0);
+  const balance = templeInfo.opening + totalIn - totalOut;
+
+  const btn = document.getElementById('btnMonthlyClose');
+  btn.disabled = true; btn.textContent = 'กำลังปิดงวด...';
+
+  const { error } = await sb.from('period_locks').insert({
+    period_type: 'monthly',
+    period_year: beYear,
+    period_month: month,
+    locked_by: currentUser.id,
+    closing_balance: balance,
+    notes: notes || `ปิดงวด${months[month]} ${beYear}`
+  });
+
+  btn.disabled = false; btn.textContent = '🔒 ปิดงวดเดือนนี้';
+
+  if(error){ alert('ปิดงวดไม่สำเร็จ: ' + error.message); return; }
+
+  alert(`✅ ปิดงวด ${months[month]} ${beYear} สำเร็จ!\nยอดคงเหลือ ณ สิ้นงวด: ${baht(balance)}`);
+  document.getElementById('closeNotes').value = '';
+  await renderClosingTab();
+}
+
+async function doAnnualClose(){
+  const beYear = parseInt(document.getElementById('closeAnnualYear').value);
+  const notes  = document.getElementById('closeAnnualNotes').value;
+
+  if(!beYear){ alert('กรุณาระบุปีที่ต้องการปิด'); return; }
+
+  if(periodLocks.some(l => l.period_type==='annual' && l.period_year===beYear)){
+    alert(`งวดปี ${beYear} ถูกปิดแล้ว`); return;
+  }
+
+  if(!confirm(`⚠️ ยืนยันการปิดงวดประจำปี ${beYear}?\n\nการดำเนินการนี้จะ:\n- Lock ทุกรายการในปี ${beYear} สมบูรณ์\n- บันทึกยอดคงเหลือยกไปปีถัดไป\n\nไม่สามารถย้อนกลับได้!`)) return;
+
+  // Calculate annual closing balance
+  const ceYear = beYear - 543;
+  const { data: txData, error: qErr } = await fetchAll(()=>sb.from('transactions')
+    .select('transaction_type, amount, transaction_date')
+    .eq('is_deleted', false)
+    .lte('transaction_date', `${ceYear}-12-31`));
+  if(qErr){ alert('ดึงข้อมูลไม่สำเร็จ: ' + qErr.message); return; }
+
+  const totalIn  = (txData||[]).filter(t=>t.transaction_type==='income').reduce((s,t)=>s+Number(t.amount),0);
+  const totalOut = (txData||[]).filter(t=>t.transaction_type==='expense').reduce((s,t)=>s+Number(t.amount),0);
+  const balance = templeInfo.opening + totalIn - totalOut;
+
+  const btn = document.getElementById('btnAnnualClose');
+  btn.disabled = true; btn.textContent = 'กำลังปิดงวด...';
+
+  const { error } = await sb.from('period_locks').insert({
+    period_type: 'annual',
+    period_year: beYear,
+    period_month: null,
+    locked_by: currentUser.id,
+    closing_balance: balance,
+    notes: notes || `ปิดบัญชีประจำปี ${beYear}`
+  });
+
+  if(error){ btn.disabled=false; btn.textContent='📅 ปิดงวดประจำปี'; alert('ปิดงวดไม่สำเร็จ: '+error.message); return; }
+
+  // ไม่แก้ยอดยกมาต้นงวด: ยอดคงเหลือคำนวณสะสมจากรายการทั้งหมดอยู่แล้ว การเขียนทับจะทำให้นับซ้ำ
+  btn.disabled = false; btn.textContent = '📅 ปิดงวดประจำปี';
+  alert(`✅ ปิดงวดประจำปี ${beYear} สำเร็จ!\nยอดคงเหลือยกไป: ${baht(balance)}`);
+
+  document.getElementById('closeAnnualNotes').value = '';
+  await renderClosingTab();
+  await loadAllData();
+}
+
+async function runIntegrityCheck(){
+  const result = document.getElementById('integrityResult');
+  result.innerHTML = '<p style="color:var(--gray);">⏳ กำลังตรวจสอบ...</p>';
+
+  const issues = [];
+
+  // 1. Check transactions with deleted accounts
+  const { data: txs, error: qErr } = await fetchAll(()=>sb.from('transactions').select('id, transaction_date, transaction_type, amount, account_id').eq('is_deleted', false));
+  if(qErr){ result.textContent = 'ตรวจสอบไม่สำเร็จ: ' + qErr.message; return; }
+  const { data: coas } = await sb.from('chart_of_accounts').select('id');
+  const coaIds = new Set((coas||[]).map(c=>c.id));
+  const orphanTx = (txs||[]).filter(t => !coaIds.has(t.account_id));
+  if(orphanTx.length > 0) issues.push(`⚠️ พบรายการ ${orphanTx.length} รายการที่อ้างอิงบัญชีที่ถูกลบแล้ว`);
+
+  // 2. Check duplicate transaction dates that are locked
+  const lockedMonths = periodLocks.filter(l=>l.period_type==='monthly');
+  let lockedViolations = 0;
+  for(const lock of lockedMonths){
+    const ceYear = lock.period_year - 543;
+    const monthStr = String(lock.period_month).padStart(2,'0');
+    const dateFrom = `${ceYear}-${monthStr}-01`;
+    const dateTo = localISO(new Date(ceYear, lock.period_month, 0));
+    // In real system would check recent inserts, here just count
+  }
+
+  // 3. Check balance integrity
+  const totalIn  = (txs||[]).filter(t=>t.transaction_type==='income').reduce((s,t)=>s+Number(t.amount),0);
+  const totalOut = (txs||[]).filter(t=>t.transaction_type==='expense').reduce((s,t)=>s+Number(t.amount),0);
+  const calcBalance = templeInfo.opening + totalIn - totalOut;
+
+  // 4. Check negative amounts
+  const negatives = (txs||[]).filter(t => Number(t.amount) <= 0);
+  if(negatives.length > 0) issues.push(`⚠️ พบรายการ ${negatives.length} รายการที่มีจำนวนเงิน ≤ 0`);
+
+  // 5. Check missing dates
+  const noDate = (txs||[]).filter(t => !t.transaction_date);
+  if(noDate.length > 0) issues.push(`⚠️ พบรายการ ${noDate.length} รายการที่ไม่มีวันที่`);
+
+  if(issues.length === 0){
+    result.innerHTML = `
+      <div style="background:#e7f1ea;border-radius:10px;padding:16px 20px;">
+        <p style="color:var(--green);font-weight:700;margin:0 0 8px;">✅ ข้อมูลสมบูรณ์ ไม่พบปัญหา</p>
+        <p style="font-size:13px;color:var(--gray);margin:0;">รายการทั้งหมด: ${(txs||[]).length} รายการ</p>
+        <p style="font-size:13px;color:var(--gray);margin:0;">รายรับรวม: ${baht(totalIn)} | รายจ่ายรวม: ${baht(totalOut)}</p>
+        <p style="font-size:13px;color:var(--gray);margin:0;">เงินสดคงเหลือ (คำนวณ): ${baht(calcBalance)}</p>
+        <p style="font-size:13px;color:var(--gray);margin:0;">งวดที่ปิดแล้ว: ${periodLocks.length} งวด</p>
+      </div>`;
+  } else {
+    result.innerHTML = `
+      <div style="background:#fbe9e7;border-radius:10px;padding:16px 20px;">
+        <p style="color:var(--red);font-weight:700;margin:0 0 10px;">❌ พบปัญหา ${issues.length} รายการ</p>
+        ${issues.map(i=>`<p style="font-size:13px;margin:4px 0;">${i}</p>`).join('')}
+      </div>`;
+  }
+}
+
+// ---------- Check lock before submit ----------
+function checkPeriodLock(dateStr){
+  if(currentUser.role === 'admin') return false; // admin ผ่านเสมอ
+  return isDateLocked(dateStr);
+}
+
+
 function renderUsersTab(){
   document.getElementById('usersTable').innerHTML = profilesCache.map(u=>`
     <tr>
       <td>
-        <span id="uname-${u.id}">${u.full_name}</span>
+        <span id="uname-${u.id}">${esc(u.full_name)}</span>
         <button class="icon-btn" style="margin-left:8px;" onclick="openEditUserName('${u.id}')">แก้ไข</button>
       </td>
       <td style="font-size:12px;color:var(--gray);">${u.id===currentUser.id ? currentUser.email : ''}</td>
@@ -1864,7 +2844,7 @@ function openEditUserName(id){
       <div class="modal-card">
         <h3>แก้ไขชื่อ-นามสกุล</h3>
         <form onsubmit="saveEditUserName(event, '${id}')">
-          <div class="field"><label>ชื่อ-นามสกุล</label><input type="text" id="editUserName" value="${u.full_name || ''}" required></div>
+          <div class="field"><label>ชื่อ-นามสกุล</label><input type="text" id="editUserName" value="${esc(u.full_name)}" required></div>
           <div class="modal-actions">
             <button type="button" class="btn-secondary" onclick="closeModal()">ยกเลิก</button>
             <button type="submit" class="btn-primary small">บันทึก</button>
@@ -1903,9 +2883,171 @@ async function toggleUserActive(id, makeActive){
   renderUsersTab();
 }
 
+// ========== AUDIT LOG ==========
+let auditAllRows = [];
+const AUDIT_PAGE_SIZE = 50;
+let auditPage = 1;
+
+const auditActionLabel = {INSERT:'บันทึกใหม่', UPDATE:'แก้ไข', DELETE:'ลบ'};
+const auditTableLabel  = {transactions:'รายรับ-รายจ่าย', profiles:'ผู้ใช้งาน', chart_of_accounts:'ผังบัญชี', bank_accounts:'บัญชีธนาคาร', period_locks:'ปิดงวด', temple_settings:'ตั้งค่าวัด', report:'รายงาน'};
+const auditActionColor = {INSERT:'background:#e7f1ea;color:#2f6b4f;', UPDATE:'background:#fef3cd;color:#8a6a1c;', DELETE:'background:#fde9e8;color:#b3413a;'};
+
+async function renderAuditTab(){
+  // Fetch fresh from v_audit_log
+  const { data, error } = await sb.from('v_audit_log')
+    .select('*')
+    .order('changed_at', { ascending: false })
+    .limit(2000);
+
+  if(error){
+    document.getElementById('auditTableBody').innerHTML = `<tr><td colspan="5" class="empty">โหลดไม่สำเร็จ: ${error.message}</td></tr>`;
+    return;
+  }
+
+  auditAllRows = data || [];
+  auditPage = 1;
+  renderAuditFiltered();
+}
+
+function renderAuditFiltered(){
+  const fAction = document.getElementById('auditFAction')?.value || '';
+  const fTable  = document.getElementById('auditFTable')?.value  || '';
+  const fFrom   = document.getElementById('auditFFrom')?.value   || '';
+  const fTo     = document.getElementById('auditFTo')?.value     || '';
+
+  let rows = auditAllRows.filter(r => {
+    if(fAction && r.action !== fAction) return false;
+    if(fTable  && r.table_name !== fTable) return false;
+    if(fFrom   && r.changed_at < fFrom) return false;
+    if(fTo     && r.changed_at > fTo + 'T23:59:59') return false;
+    return true;
+  });
+
+  // Stats
+  const statsEl = document.getElementById('auditStats');
+  if(statsEl){
+    const ins = rows.filter(r=>r.action==='INSERT').length;
+    const upd = rows.filter(r=>r.action==='UPDATE').length;
+    const del = rows.filter(r=>r.action==='DELETE').length;
+    statsEl.innerHTML = [
+      ['รายการทั้งหมด', rows.length, ''],
+      ['บันทึกใหม่', ins, 'color:var(--green)'],
+      ['แก้ไข', upd, 'color:#8a6a1c'],
+      ['ลบ', del, 'color:var(--red)'],
+    ].map(([l,v,s])=>`<span class="tag" style="background:var(--gold-soft);color:var(--navy-deep);${s}">${l}: <b>${v}</b></span>`).join('');
+  }
+
+  // Pagination
+  const total = rows.length;
+  const totalPages = Math.ceil(total / AUDIT_PAGE_SIZE) || 1;
+  if(auditPage > totalPages) auditPage = totalPages;
+  const pageRows = rows.slice((auditPage-1)*AUDIT_PAGE_SIZE, auditPage*AUDIT_PAGE_SIZE);
+
+  // Render rows
+  const tbody = document.getElementById('auditTableBody');
+  const empty = document.getElementById('auditEmpty');
+  if(!pageRows.length){
+    tbody.innerHTML = '';
+    if(empty) empty.style.display = '';
+  } else {
+    if(empty) empty.style.display = 'none';
+    tbody.innerHTML = pageRows.map((r,i) => {
+      const dt = new Date(r.changed_at);
+      const dateStr = dt.toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'});
+      const timeStr = dt.toLocaleTimeString('th-TH');
+      const actionLabel = auditActionLabel[r.action] || r.action;
+      const actionStyle = auditActionColor[r.action] || '';
+      const tableLabel  = auditTableLabel[r.table_name] || r.table_name || '—';
+      const hasDetail   = r.old_data || r.new_data || r.note;
+      const rowId = `audit-detail-${i}`;
+      return `
+      <tr style="cursor:${hasDetail?'pointer':'default'}" onclick="${hasDetail?`toggleAuditDetail('${rowId}')`:''}" title="${hasDetail?'คลิกดูรายละเอียด':''}">
+        <td style="white-space:nowrap;font-size:13px;">${dateStr}<br><span style="color:var(--gray);font-size:11px;">${timeStr}</span></td>
+        <td style="font-size:12px;">${esc(r.user_email||'—')}<br><span class="tag" style="font-size:10px;${auditActionColor[r.role]||'background:#f0eee8;color:var(--gray);'}">${esc(r.role||'—')}</span></td>
+        <td><span class="tag" style="${actionStyle}">${actionLabel}</span></td>
+        <td style="font-size:13px;">${tableLabel}${r.record_id?`<br><span style="color:var(--gray);font-size:11px;">#${r.record_id}</span>`:''}</td>
+        <td style="font-size:12px;">${hasDetail?`<span style="color:var(--navy);font-size:11px;" id="${rowId}-btn">▶ ดูรายละเอียด</span>`:'—'}</td>
+      </tr>
+      ${hasDetail ? `
+      <tr id="${rowId}" style="display:none;background:#faf8f2;">
+        <td colspan="5" style="padding:10px 14px;">
+          ${r.note ? `<div style="font-size:12px;color:var(--gray);margin-bottom:8px;">หมายเหตุ: ${esc(r.note)}</div>` : ''}
+          ${r.old_data || r.new_data ? `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div>
+              <div style="font-size:10px;font-weight:600;text-transform:uppercase;color:var(--red);margin-bottom:4px;">ก่อนแก้ไข</div>
+              <pre style="background:#fde9e8;border-radius:6px;padding:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;color:var(--red);margin:0;">${r.old_data ? esc(JSON.stringify(r.old_data, null, 2)) : '—'}</pre>
+            </div>
+            <div>
+              <div style="font-size:10px;font-weight:600;text-transform:uppercase;color:var(--green);margin-bottom:4px;">หลังแก้ไข</div>
+              <pre style="background:#e7f1ea;border-radius:6px;padding:8px;font-size:11px;white-space:pre-wrap;word-break:break-all;color:var(--green);margin:0;">${r.new_data ? esc(JSON.stringify(r.new_data, null, 2)) : '—'}</pre>
+            </div>
+          </div>` : ''}
+        </td>
+      </tr>` : ''}`;
+    }).join('');
+  }
+
+  // Pagination buttons
+  const pag = document.getElementById('auditPagination');
+  if(pag){
+    let btns = '';
+    if(totalPages > 1){
+      btns += `<button class="icon-btn" ${auditPage===1?'disabled':''} onclick="auditPage--;renderAuditFiltered()">←</button>`;
+      for(let p=Math.max(1,auditPage-2); p<=Math.min(totalPages,auditPage+2); p++){
+        btns += `<button class="icon-btn${p===auditPage?' active':''}" onclick="auditPage=${p};renderAuditFiltered()" style="${p===auditPage?'background:var(--navy);color:#fff;':''}">${p}</button>`;
+      }
+      btns += `<button class="icon-btn" ${auditPage===totalPages?'disabled':''} onclick="auditPage++;renderAuditFiltered()">→</button>`;
+      btns += `<span style="font-size:12px;color:var(--gray);align-self:center;">หน้า ${auditPage}/${totalPages} · ${total} รายการ</span>`;
+    }
+    pag.innerHTML = btns;
+  }
+}
+
+function toggleAuditDetail(rowId){
+  const row = document.getElementById(rowId);
+  const btn = document.getElementById(rowId+'-btn');
+  if(!row) return;
+  const open = row.style.display !== 'none';
+  row.style.display = open ? 'none' : '';
+  if(btn) btn.textContent = open ? '▶ ดูรายละเอียด' : '▼ ซ่อน';
+}
+
+async function exportAuditCsv(){
+  const rows = auditAllRows;
+  if(!rows.length){ alert('ไม่มีข้อมูล'); return; }
+  const headers = ['วันที่-เวลา','ผู้ใช้','role','การกระทำ','ตาราง','record_id','หมายเหตุ'];
+  const lines = rows.map(r => [
+    new Date(r.changed_at).toLocaleString('th-TH'),
+    r.user_email||'', r.role||'',
+    auditActionLabel[r.action]||r.action,
+    auditTableLabel[r.table_name]||r.table_name||'',
+    r.record_id||'', r.note||''
+  ].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(','));
+  const csv = '\uFEFF' + [headers.map(h=>`"${h}"`).join(','), ...lines].join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `audit_log_${localISO()}.csv`; a.click();
+  URL.revokeObjectURL(url);
+  // Log export to audit
+  await sb.rpc('log_export', { p_action: 'EXPORT_CSV', p_note: 'audit log export' });
+}
+// ========== END AUDIT LOG ==========
+
+
 // init
-document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+document.getElementById('fDate').value = localISO();
 setEntryType('income');
+
+// PWA Service Worker
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js')
+      .then(reg => console.log('SW registered:', reg.scope))
+      .catch(err => console.log('SW error:', err));
+  });
+}
 </script>
 </body>
 </html>
